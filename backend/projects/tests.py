@@ -461,3 +461,45 @@ class ProjectsStage1Tests(TestCase):
             format="json",
         )
         self.assertEqual(res.status_code, 404)
+        
+    def test_list_endpoints_only_return_current_users_data(self):
+        project_a = Project.objects.create(
+            owner=self.user_a,
+            name="Priya Project",
+            project_type=ProjectType.SOFTWARE,
+        )
+        project_b = Project.objects.create(
+            owner=self.user_b,
+            name="Rahul Project",
+            project_type=ProjectType.SOFTWARE,
+        )
+
+        chat_a = Chat.objects.create(
+            owner=self.user_a,
+            project=None,
+            title="Priya Chat",
+        )
+        chat_b = Chat.objects.create(
+            owner=self.user_b,
+            project=None,
+            title="Rahul Chat",
+        )
+
+        # Project list must contain only User A's project.
+        projects_res = self.client.get("/api/v1/projects/")
+        self.assertEqual(projects_res.status_code, 200)
+        project_ids = {item["id"] for item in projects_res.json()}
+        self.assertEqual(project_ids, {str(project_a.id)})
+
+        # Unassigned chat list must contain only User A's chat.
+        chats_res = self.client.get("/api/v1/chats/")
+        self.assertEqual(chats_res.status_code, 200)
+        chat_ids = {item["id"] for item in chats_res.json()}
+        self.assertEqual(chat_ids, {str(chat_a.id)})
+
+        # Project chat list must not expose another user's data.
+        project_chats_res = self.client.get(
+            f"/api/v1/projects/{project_a.id}/chats/"
+        )
+        self.assertEqual(project_chats_res.status_code, 200)
+        self.assertEqual(project_chats_res.json(), [])
