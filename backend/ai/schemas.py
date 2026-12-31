@@ -29,3 +29,12 @@ class ExtractedPoint(BaseModel):
 class AnalysisResult(BaseModel):
     points: list[ExtractedPoint] = Field(default_factory=list)
     conflicts: list[str] = Field(default_factory=list)
+
+
+class PromiseFlag(BaseModel):
+    phrase: str
+    reason: str
+
+
+class PromiseCheckResult(BaseModel):
+    flags: list[PromiseFlag] = Field(default_factory=list)

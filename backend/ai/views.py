@@ -4,10 +4,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.models import Profile, ProjectType, Source
-from core.permissions import get_owned_project_or_404, stub_response
+from core.permissions import get_owned_project_or_404
 
 from .fit_services import compute_project_fit
+from .promise_services import check_promises_in_draft
 from .services import GeminiConfigError, GeminiServiceError, analyze_and_save_project
+from .status_services import VALID_TONES, build_status_draft
 
 
 class AnalyzeRequestView(APIView):
@@ -122,13 +124,54 @@ class PromiseCheckView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Promise checker", "Om (backend/ai)")
+        project = get_owned_project_or_404(request.user, project_id)
+        data = request.data if isinstance(request.data, dict) else {}
+
+        draft_reply = data.get("draft_reply")
+        if not isinstance(draft_reply, str) or not draft_reply.strip():
+            return Response(
+                {"detail": "draft_reply is required and cannot be blank."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            flags = check_promises_in_draft(project=project, draft_reply=draft_reply)
+        except GeminiConfigError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except GeminiServiceError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response({"flags": flags}, status=status.HTTP_200_OK)
 
 
 class StatusDraftView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Client status update draft", "Om (backend/ai)")
+        project = get_owned_project_or_404(request.user, project_id)
+        data = request.data if isinstance(request.data, dict) else {}
+
+        raw_tone = data.get("tone")
+        if raw_tone is None:
+            tone = "friendly"
+        elif not isinstance(raw_tone, str):
+            return Response(
+                {"detail": "tone must be a string."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        else:
+            tone = raw_tone.strip().lower() or "friendly"
+            if tone not in VALID_TONES:
+                return Response(
+                    {"detail": f"Invalid tone. Choose from: {', '.join(VALID_TONES)}."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        draft = build_status_draft(project=project, tone=tone)
+        return Response(draft, status=status.HTTP_200_OK)
