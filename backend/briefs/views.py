@@ -1,21 +1,28 @@
-from django.db.models import Case, IntegerField, When
+from django.db.models import Case, IntegerField, Max, When
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from pydantic import ValidationError
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ai.services import calculate_completeness_score
+from ai.services import GeminiConfigError, GeminiServiceError, calculate_completeness_score
 from core.models import (
+    Brief,
     EditedBy,
     Point,
     PointCategory,
     PointLabel,
+    ProjectStatus,
     Question,
     QuestionPriority,
     QuestionStatus,
 )
-from core.permissions import get_owned_project_or_404, stub_response
+from core.permissions import get_owned_project_or_404
+
+from .schemas import BriefContent
+from .services import generate_brief_content
 
 
 def _serialize_point(point: Point) -> dict:
@@ -194,29 +201,106 @@ class QuestionDetailView(APIView):
         return Response(_serialize_question(question), status=status.HTTP_200_OK)
 
 
+def _serialize_brief(brief: Brief) -> dict:
+    return {
+        "id": str(brief.id),
+        "project_id": str(brief.project_id),
+        "version": brief.version,
+        "is_agreed": brief.is_agreed,
+        "agreed_at": brief.agreed_at.isoformat() if brief.agreed_at else None,
+        "content": brief.content,
+    }
+
+
 class BriefListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("List briefs", "Om (backend/briefs)")
+        project = get_owned_project_or_404(request.user, project_id)
+        briefs = Brief.objects.filter(project=project).order_by("-version")
+        return Response([_serialize_brief(b) for b in briefs], status=status.HTTP_200_OK)
 
     def post(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Create brief draft", "Om (backend/briefs)")
+        project = get_owned_project_or_404(request.user, project_id)
+        points = list(Point.objects.filter(project=project).order_by("created_at"))
+        if not points:
+            return Response(
+                {"detail": "Cannot generate a brief without any saved points."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        answered_questions = list(
+            Question.objects.filter(project=project, status=QuestionStatus.ANSWERED).order_by("created_at")
+        )
+
+        try:
+            brief_content = generate_brief_content(project, points, answered_questions)
+        except GeminiConfigError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except GeminiServiceError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
+        latest_version = Brief.objects.filter(project=project).aggregate(max_v=Max("version"))["max_v"] or 0
+        brief = Brief.objects.create(
+            owner=request.user,
+            project=project,
+            version=latest_version + 1,
+            content=brief_content.model_dump(),
+            is_agreed=False,
+            agreed_at=None,
+        )
+        return Response(_serialize_brief(brief), status=status.HTTP_201_CREATED)
 
 
 class BriefDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, project_id, brief_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Edit brief draft", "Om (backend/briefs)")
+        project = get_owned_project_or_404(request.user, project_id)
+        brief = get_object_or_404(Brief, id=brief_id, project=project)
+
+        if brief.is_agreed:
+            return Response(
+                {"detail": "Agreed briefs are locked and cannot be edited."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        content_patch = data.get("content")
+        if not isinstance(content_patch, dict):
+            return Response(
+                {"detail": "content must be a JSON object."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        merged = {**(brief.content or {}), **content_patch}
+        try:
+            validated = BriefContent.model_validate(merged)
+        except ValidationError as exc:
+            return Response(
+                {"detail": f"Invalid brief content: {exc.errors()[0]['msg']}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        brief.content = validated.model_dump()
+        brief.save(update_fields=["content", "updated_at"])
+        return Response(_serialize_brief(brief), status=status.HTTP_200_OK)
 
 
 class BriefAgreeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, project_id, brief_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Mark brief as Agreed", "Om (backend/briefs)")
+        project = get_owned_project_or_404(request.user, project_id)
+        brief = get_object_or_404(Brief, id=brief_id, project=project)
+
+        if not brief.is_agreed:
+            brief.is_agreed = True
+            brief.agreed_at = timezone.now()
+            brief.save(update_fields=["is_agreed", "agreed_at", "updated_at"])
+
+        if project.status != ProjectStatus.AGREED:
+            project.status = ProjectStatus.AGREED
+            project.save(update_fields=["status", "updated_at"])
+
+        return Response(_serialize_brief(brief), status=status.HTTP_200_OK)
