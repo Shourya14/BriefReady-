@@ -20,10 +20,36 @@ from core.models import (
     QuestionStatus,
 )
 
-from .date_utils import MONTH_MAP, _parse_due_date
 from .services import calculate_completeness_score
 
 CANNOT_ASSESS = "cannot_assess"
+
+MONTH_MAP = {
+    "jan": 1,
+    "january": 1,
+    "feb": 2,
+    "february": 2,
+    "mar": 3,
+    "march": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "jun": 6,
+    "june": 6,
+    "jul": 7,
+    "july": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "sept": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
+}
 
 CURRENCY_PATTERNS = [
     (r"₹", "INR"),
@@ -154,28 +180,38 @@ def _parse_budget_amount(texts: list[str], default_currency: str) -> tuple[Decim
                 detected_currency = curr
                 break
 
+        def _apply_multiplier(num_str: str, suffix: str | None) -> Decimal | None:
+            try:
+                val = Decimal(num_str.replace(",", ""))
+            except InvalidOperation:
+                return None
+            suf = (suffix or "").lower()
+            if suf == "k":
+                val *= Decimal("1000")
+            elif suf in ("lakh", "lakhs", "lac", "lacs"):
+                val *= Decimal("100000")
+            return val
+
         if detected_currency is not None:
             match = re.search(
-                r"(?:₹|rs\.?|inr|usd|\$|eur|€|gbp|£)\s*([\d,]+(?:\.\d+)?)",
+                r"(?:₹|rs\.?|inr|usd|\$|eur|€|gbp|£)\s*([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?)?\b",
                 text,
                 re.IGNORECASE,
             )
             if not match:
                 match = re.search(
-                    r"([\d,]+(?:\.\d+)?)\s*(?:inr|rs\.?|usd|eur|gbp)",
+                    r"([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?)?\s*(?:inr|rs\.?|usd|eur|gbp)",
                     text,
                     re.IGNORECASE,
                 )
             if match:
-                try:
-                    return Decimal(match.group(1).replace(",", "")), detected_currency
-                except InvalidOperation:
-                    return None, None
-        elif re.fullmatch(r"\s*[\d,]+(?:\.\d+)?\s*", text):
-            try:
-                return Decimal(text.strip().replace(",", "")), default_currency
-            except InvalidOperation:
-                return None, None
+                val = _apply_multiplier(match.group(1), match.group(2))
+                return (val, detected_currency) if val is not None else (None, None)
+        else:
+            plain_match = re.fullmatch(r"\s*([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?)?\s*", text, re.IGNORECASE)
+            if plain_match:
+                val = _apply_multiplier(plain_match.group(1), plain_match.group(2))
+                return (val, default_currency) if val is not None else (None, None)
     return None, None
 
 
@@ -256,6 +292,76 @@ def _assess_budget(
         },
         [],
     )
+
+
+def _parse_due_date(texts: list[str], today: datetime.date) -> datetime.date | None:
+    weekdays = {
+        "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
+        "friday": 4, "saturday": 5, "sunday": 6,
+    }
+    for text in texts:
+        iso_match = re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", text)
+        if iso_match:
+            try:
+                return datetime.date(int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3)))
+            except ValueError:
+                pass
+
+        dmy_match = re.search(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b", text)
+        if dmy_match:
+            try:
+                return datetime.date(int(dmy_match.group(3)), int(dmy_match.group(2)), int(dmy_match.group(1)))
+            except ValueError:
+                pass
+
+        rel_days_match = re.search(r"\bin\s+(\d+)\s+days?\b", text, re.IGNORECASE)
+        if rel_days_match:
+            return today + datetime.timedelta(days=int(rel_days_match.group(1)))
+
+        next_wd_match = re.search(
+            r"\bnext\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+            text,
+            re.IGNORECASE,
+        )
+        if next_wd_match:
+            target_wd = weekdays[next_wd_match.group(1).lower()]
+            days_ahead = (target_wd - today.weekday()) % 7
+            if days_ahead == 0:
+                days_ahead = 7
+            return today + datetime.timedelta(days=days_ahead)
+
+        dm_match = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)(?:\s+(\d{4}))?\b", text, re.IGNORECASE)
+        if dm_match:
+            day = int(dm_match.group(1))
+            month = MONTH_MAP.get(dm_match.group(2).lower())
+            year = int(dm_match.group(3)) if dm_match.group(3) else None
+            if month:
+                try:
+                    if year is not None:
+                        return datetime.date(year, month, day)
+                    candidate = datetime.date(today.year, month, day)
+                    if candidate < today:
+                        candidate = datetime.date(today.year + 1, month, day)
+                    return candidate
+                except ValueError:
+                    pass
+
+        md_match = re.search(r"\b([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b", text, re.IGNORECASE)
+        if md_match:
+            month = MONTH_MAP.get(md_match.group(1).lower())
+            day = int(md_match.group(2))
+            year = int(md_match.group(3)) if md_match.group(3) else None
+            if month:
+                try:
+                    if year is not None:
+                        return datetime.date(year, month, day)
+                    candidate = datetime.date(today.year, month, day)
+                    if candidate < today:
+                        candidate = datetime.date(today.year + 1, month, day)
+                    return candidate
+                except ValueError:
+                    pass
+    return None
 
 
 def _count_booked_days(booked_dates: list[dict[str, Any]], start: datetime.date, end: datetime.date) -> int:

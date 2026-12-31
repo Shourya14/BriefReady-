@@ -7,6 +7,7 @@ from .views import (
     PointDetailView,
     PointListView,
     QuestionDetailView,
+    QuestionGenerateView,
     QuestionListCreateView,
 )
 
@@ -14,6 +15,7 @@ urlpatterns = [
     path("projects/<uuid:project_id>/points/", PointListView.as_view(), name="project-points"),
     path("projects/<uuid:project_id>/points/<uuid:point_id>/", PointDetailView.as_view(), name="point-detail"),
     path("projects/<uuid:project_id>/questions/", QuestionListCreateView.as_view(), name="project-questions"),
+    path("projects/<uuid:project_id>/questions/generate/", QuestionGenerateView.as_view(), name="project-questions-generate"),
     path(
         "projects/<uuid:project_id>/questions/<uuid:question_id>/",
         QuestionDetailView.as_view(),

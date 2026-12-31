@@ -1,43 +1,188 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
+import { Check, Loader2, Sparkles, X } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import { SAMPLE_CHANGES } from "@/lib/sampleData";
+import { useWorkspace } from "@/lib/workspaceContext";
+import type { ChangeItem } from "@/lib/types";
 
-/**
- * Placeholder component — Owner: Shravani (frontend/screens/).
- * Uses sample data from API.md until wired to GET /projects/{id}/changes/.
- */
-export default function ChangesPane() {
+interface ChangesPaneProps {
+  projectId?: string | null;
+}
+
+type ChangeRecord = ChangeItem & {
+  status?: string;
+  approval_status?: string;
+  description?: string;
+  impact_summary?: string;
+  quote?: string;
+};
+
+export default function ChangesPane({ projectId }: ChangesPaneProps) {
+  const { isSignedIn } = useWorkspace();
+  const [changes, setChanges] = useState<ChangeRecord[]>(() =>
+    isSignedIn ? [] : (SAMPLE_CHANGES as ChangeRecord[])
+  );
+  const [messageText, setMessageText] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadChanges = useCallback(async () => {
+    if (!isSignedIn) {
+      setChanges(SAMPLE_CHANGES);
+      return;
+    }
+    if (!projectId) {
+      setChanges([]);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiFetch<ChangeRecord[]>(
+        `/projects/${encodeURIComponent(projectId)}/changes/`
+      );
+      setChanges(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load changes.");
+    } finally {
+      setLoading(false);
+    }
+  }, [isSignedIn, projectId]);
+
+  useEffect(() => {
+    loadChanges();
+  }, [loadChanges]);
+
+  async function handleCheckChanges(e: React.FormEvent) {
+    e.preventDefault();
+    if (!projectId || !isSignedIn || !messageText.trim()) return;
+    setChecking(true);
+    setError(null);
+    try {
+      await apiFetch(`/projects/${encodeURIComponent(projectId)}/changes/`, {
+        method: "POST",
+        body: JSON.stringify({ raw_text: messageText.trim() }),
+      });
+      setMessageText("");
+      await loadChanges();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to check changes.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function handleDecision(changeId: string, decision: "approved" | "rejected") {
+    if (!projectId || !isSignedIn) return;
+    try {
+      const updated =
+        decision === "approved"
+          ? await apiFetch<ChangeRecord>(
+              `/projects/${encodeURIComponent(projectId)}/changes/${encodeURIComponent(changeId)}/approve/`,
+              { method: "POST" }
+            )
+          : await apiFetch<ChangeRecord>(
+              `/projects/${encodeURIComponent(projectId)}/changes/${encodeURIComponent(changeId)}/`,
+              {
+                method: "PATCH",
+                body: JSON.stringify({ approval_status: "rejected" }),
+              }
+            );
+      setChanges((prev) => prev.map((c) => (c.id === changeId ? updated : c)));
+      window.dispatchEvent(
+        new CustomEvent("briefready:project-updated", { detail: { projectId } })
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update change.");
+    }
+  }
+
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-900">Change Tracker</h3>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
-          Sample · Shravani
-        </span>
-      </div>
+    <div className="space-y-4">
+      <h3 className="text-sm font-semibold text-slate-800">
+        Scope &amp; Change Requests
+      </h3>
 
-      {SAMPLE_CHANGES.map((change) => (
-        <div
-          key={change.id}
-          className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5"
-        >
-          <div className="flex items-center justify-between">
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium capitalize text-amber-800">
-              {change.change_type}
-            </span>
-            <span className="text-[11px] capitalize text-slate-500">
-              {change.approval_status}
-            </span>
-          </div>
-          <p className="text-sm text-slate-900">{change.summary}</p>
-          <p className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-600">
-            Quote: &ldquo;{change.quote}&rdquo;
-          </p>
-          <p className="text-xs text-slate-500">
-            Est. {change.estimated_hours} hrs · INR {change.estimated_charge}
-          </p>
+      {isSignedIn && projectId && (
+        <form onSubmit={handleCheckChanges} className="space-y-2">
+          <textarea
+            value={messageText}
+            onChange={(e) => setMessageText(e.target.value)}
+            placeholder="Paste a new client message (e.g. 'also add a menu card')..."
+            rows={2}
+            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400"
+          />
+          <button
+            type="submit"
+            disabled={checking || !messageText.trim()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {checking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+            Check Changes
+          </button>
+        </form>
+      )}
+
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          {error}
         </div>
-      ))}
+      )}
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading changes...
+        </div>
+      ) : changes.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+          No change requests yet.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {changes.map((c) => {
+            const approval = c.approval_status ?? c.status ?? "pending";
+            return (
+            <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium capitalize text-amber-800">
+                  {c.change_type}
+                </span>
+                <span className="text-[11px] capitalize text-slate-400">
+                  {approval}
+                </span>
+              </div>
+              <p className="mt-2 text-sm text-slate-800">{c.summary ?? c.description}</p>
+              {(c.quote ?? c.impact_summary) && (
+                <p className="mt-1 text-xs text-slate-500">
+                  {c.quote ? `Quote: "${c.quote}"` : `Impact: ${c.impact_summary}`}
+                </p>
+              )}
+              {isSignedIn && approval === "pending" && (
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDecision(c.id, "approved")}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700"
+                  >
+                    <Check className="h-3 w-3" /> Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDecision(c.id, "rejected")}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <X className="h-3 w-3" /> Reject
+                  </button>
+                </div>
+              )}
+            </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,62 +1,418 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
+import { Check, Copy, Lock, Loader2, Pencil, Sparkles } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import { SAMPLE_BRIEF } from "@/lib/sampleData";
+import { useWorkspace } from "@/lib/workspaceContext";
 
-interface BriefPaneProps {
-  projectId: string | undefined;
+type BriefContent = {
+  goal?: string;
+  deadline?: string;
+  price?: string;
+  done_tests?: string[];
+  workflow_steps?: string[];
+  [key: string]: unknown;
+};
+
+type BriefData = {
+  id?: string;
+  version: number;
+  status?: string;
+  is_agreed?: boolean;
+  content?: BriefContent;
+  goal?: string;
+  deadline?: string;
+  price?: string;
+  done_tests?: string[];
+  workflow_steps?: string[];
+};
+
+function getBriefFields(brief: BriefData | null): BriefContent {
+  if (!brief) return {};
+  return brief.content ?? brief;
 }
 
-/**
- * Placeholder component — Owner: Shravani (frontend/screens/).
- * Uses sample data from API.md until wired to GET /projects/{id}/briefs/.
- */
-export default function BriefPane({ projectId: _projectId }: BriefPaneProps) {
+interface BriefPaneProps {
+  projectId?: string | null;
+}
+
+function tbc(value?: string | null): string {
+  return value && value.trim() ? value : "To be confirmed";
+}
+
+export default function BriefPane({ projectId }: BriefPaneProps) {
+  const { isSignedIn } = useWorkspace();
+  const [brief, setBrief] = useState<BriefData | null>(() =>
+    isSignedIn ? null : SAMPLE_BRIEF
+  );
+  const [loading, setLoading] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [goalDraft, setGoalDraft] = useState("");
+  const [deadlineDraft, setDeadlineDraft] = useState("");
+  const [priceDraft, setPriceDraft] = useState("");
+  const [promiseDraft, setPromiseDraft] = useState("");
+  const [promiseResult, setPromiseResult] = useState<{ safe?: boolean; flagged_promises?: string[]; warnings?: string[] } | null>(null);
+  const [checkingPromise, setCheckingPromise] = useState(false);
+
+  const loadBrief = useCallback(async () => {
+    if (!isSignedIn) {
+      setBrief(SAMPLE_BRIEF);
+      return;
+    }
+    if (!projectId) {
+      setBrief(null);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await apiFetch<BriefData[]>(
+        `/projects/${encodeURIComponent(projectId)}/briefs/`
+      );
+      const latest = Array.isArray(list) && list.length > 0 ? list[0] : null;
+      setBrief(latest);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load brief.");
+    } finally {
+      setLoading(false);
+    }
+  }, [isSignedIn, projectId]);
+
+  useEffect(() => {
+    loadBrief();
+    const handleUpdated = () => loadBrief();
+    window.addEventListener("briefready:project-updated", handleUpdated);
+    return () => window.removeEventListener("briefready:project-updated", handleUpdated);
+  }, [loadBrief]);
+
+  async function handleGenerate() {
+    if (!projectId || !isSignedIn) return;
+    setGenerating(true);
+    setError(null);
+    try {
+      const created = await apiFetch<BriefData>(
+        `/projects/${encodeURIComponent(projectId)}/briefs/`,
+        { method: "POST" }
+      );
+      setBrief(created);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to generate brief.");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function handleSaveEdit() {
+    if (!projectId || !brief || brief.is_agreed || brief.status === "agreed") return;
+    const currentContent = getBriefFields(brief);
+    try {
+      const updated = await apiFetch<BriefData>(
+        `/projects/${encodeURIComponent(projectId)}/briefs/${encodeURIComponent(brief.id ?? "")}/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            content: {
+              ...currentContent,
+              goal: goalDraft.trim(),
+              deadline: deadlineDraft.trim(),
+              price: priceDraft.trim(),
+            },
+          }),
+        }
+      );
+      setBrief(updated);
+      setEditing(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update brief.");
+    }
+  }
+
+  async function handleMarkAgreed() {
+    if (!projectId || !brief || brief.status === "agreed") return;
+    const confirmed = window.confirm(
+      "Confirm the client has approved this brief? Once marked agreed, this version is locked."
+    );
+    if (!confirmed) return;
+    try {
+      const updated = await apiFetch<BriefData>(
+        `/projects/${encodeURIComponent(projectId)}/briefs/${encodeURIComponent(brief.id ?? "")}/agree/`,
+        { method: "POST" }
+      );
+      setBrief(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to mark brief agreed.");
+    }
+  }
+
+  function handleCopy() {
+    if (!brief) return;
+    const f = getBriefFields(brief);
+    const text = [
+      `Brief v${brief.version} (${brief.is_agreed || brief.status === "agreed" ? "agreed" : "draft"})`,
+      `Goal: ${tbc(f.goal)}`,
+      `Deadline: ${tbc(f.deadline)}`,
+      `Price: ${tbc(f.price)}`,
+      `Done means:\n${(f.done_tests ?? []).map((t: string) => `- ${t}`).join("\n") || "- To be confirmed"}`,
+    ].join("\n\n");
+    navigator.clipboard?.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  const isAgreed = Boolean(brief?.is_agreed || brief?.status === "agreed");
+  const fields = getBriefFields(brief);
+
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-900">
-          Brief v{SAMPLE_BRIEF.version} (Draft)
-        </h3>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
-          Sample · Shravani
-        </span>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-slate-800">
+            {brief ? `Brief v${brief.version}` : "Project Brief"}
+          </h3>
+          {brief && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
+                isAgreed
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {isAgreed && <Lock className="h-3 w-3" />}
+              {isAgreed ? "agreed" : (brief.status ?? "draft")}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isSignedIn && projectId && (
+            <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={generating}
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              {generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+              Generate
+            </button>
+          )}
+          {brief && (
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          )}
+          {isSignedIn && brief && !isAgreed && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setGoalDraft(fields.goal || "");
+                  setDeadlineDraft(fields.deadline || "");
+                  setPriceDraft(fields.price || "");
+                  setEditing((v) => !v);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Pencil className="h-3 w-3" />
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={handleMarkAgreed}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700"
+              >
+                <Lock className="h-3 w-3" />
+                Mark Agreed
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
-      <div className="space-y-3 text-sm">
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p className="text-xs font-semibold text-slate-500">Goal</p>
-          <p className="mt-0.5 text-slate-800">{SAMPLE_BRIEF.goal}</p>
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          {error}
         </div>
+      )}
 
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-xl border border-slate-200 bg-white p-3">
-            <p className="text-xs text-slate-500">Deadline</p>
-            <p className="font-medium text-amber-800">{SAMPLE_BRIEF.deadline}</p>
+      {loading ? (
+        <div className="flex items-center gap-2 py-6 text-xs text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading brief...
+        </div>
+      ) : !brief ? (
+        <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+          {isSignedIn
+            ? "No brief generated yet. Click Generate after analysing the request."
+            : "Sign in to generate and agree on a brief."}
+        </div>
+      ) : editing ? (
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+          <div>
+            <label className="text-xs font-medium text-slate-600">Goal</label>
+            <textarea
+              value={goalDraft}
+              onChange={(e) => setGoalDraft(e.target.value)}
+              rows={2}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+            />
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-3">
-            <p className="text-xs text-slate-500">Price</p>
-            <p className="font-medium text-amber-800">{SAMPLE_BRIEF.price}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-medium text-slate-600">Deadline</label>
+              <input
+                type="text"
+                value={deadlineDraft}
+                onChange={(e) => setDeadlineDraft(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-600">Price</label>
+              <input
+                type="text"
+                value={priceDraft}
+                onChange={(e) => setPriceDraft(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleSaveEdit}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white"
+            >
+              Save Changes
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600"
+            >
+              Cancel
+            </button>
           </div>
         </div>
+      ) : (
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-sm">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+              Goal
+            </p>
+            <p className="mt-0.5 text-slate-800">{tbc(fields.goal)}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                Deadline
+              </p>
+              <p className="mt-0.5 font-medium text-amber-800">
+                {tbc(fields.deadline)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                Price
+              </p>
+              <p className="mt-0.5 font-medium text-amber-800">
+                {tbc(fields.price)}
+              </p>
+            </div>
+          </div>
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+              Done means
+            </p>
+            <ul className="mt-1 list-disc space-y-1 pl-4 text-slate-700">
+              {(fields.done_tests ?? []).length > 0 ? (
+                fields.done_tests!.map((test: string, idx: number) => <li key={idx}>{test}</li>)
+              ) : (
+                <li>To be confirmed</li>
+              )}
+            </ul>
+          </div>
+          {(fields.workflow_steps ?? []).length > 0 && (
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                Workflow Diagram
+              </p>
+              <div className="mt-2 flex flex-col gap-1.5">
+                {fields.workflow_steps!.map((step: string, idx: number) => (
+                  <div key={idx} className="flex flex-col items-start">
+                    <div className="flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] font-semibold text-white">
+                        {idx + 1}
+                      </span>
+                      <span>{step}</span>
+                    </div>
+                    {idx < fields.workflow_steps!.length - 1 && (
+                      <div className="ml-4 h-3 w-0.5 bg-slate-300" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
-          <p className="text-xs font-semibold text-slate-500">Done means (proposal)</p>
-          <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700">
-            {SAMPLE_BRIEF.done_tests.map((test) => (
-              <li key={test}>{test}</li>
-            ))}
-          </ul>
+          {isSignedIn && projectId && (
+            <div className="border-t border-slate-200 pt-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                Promise Checker
+              </p>
+              <div className="mt-2 space-y-2">
+                <textarea
+                  value={promiseDraft}
+                  onChange={(e) => setPromiseDraft(e.target.value)}
+                  placeholder="Paste your draft reply to check for risky promises..."
+                  rows={2}
+                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800"
+                />
+                <button
+                  type="button"
+                  disabled={checkingPromise || !promiseDraft.trim()}
+                  onClick={async () => {
+                    setCheckingPromise(true);
+                    try {
+                      const res = await apiFetch<{ safe?: boolean; flagged_promises?: string[]; warnings?: string[] }>(
+                        `/projects/${encodeURIComponent(projectId)}/promise-check/`,
+                        { method: "POST", body: JSON.stringify({ draft_reply: promiseDraft.trim() }) }
+                      );
+                      setPromiseResult(res);
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Promise check failed.");
+                    } finally {
+                      setCheckingPromise(false);
+                    }
+                  }}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  {checkingPromise ? "Checking..." : "Check Promises"}
+                </button>
+                {promiseResult && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                    {(promiseResult.flagged_promises?.length || promiseResult.warnings?.length) ? (
+                      <ul className="list-disc space-y-1 pl-4">
+                        {(promiseResult.flagged_promises ?? promiseResult.warnings ?? []).map((w, i) => (
+                          <li key={i}>{w}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-emerald-800">No risky promises detected against the brief.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
-          <p className="text-xs font-semibold text-slate-500">Workflow steps</p>
-          <ol className="mt-1 list-decimal space-y-1 pl-4 text-xs text-slate-700">
-            {SAMPLE_BRIEF.workflow_steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

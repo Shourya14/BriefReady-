@@ -82,6 +82,11 @@ class SourceSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "project_id", "received_at"]
 
+    def validate_raw_text(self, value):
+        if not isinstance(value, str) or not value.strip():
+            raise serializers.ValidationError("raw_text is required and cannot be blank.")
+        return value
+
     def validate_raw_text(self, value: str) -> str:
         if not value.strip():
             raise serializers.ValidationError("Source raw_text cannot be empty.")

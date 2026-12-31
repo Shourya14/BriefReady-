@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from core.models import Change, ChangeType, ProjectTask, TaskStatus
+from core.models import ApprovalStatus, Change, ChangeType, ProjectTask, TaskStatus
 
 
 class ChangeSerializer(serializers.ModelSerializer):
@@ -42,10 +42,11 @@ class ChangeDetectSerializer(serializers.Serializer):
 
 class ChangeUpdateSerializer(serializers.ModelSerializer):
     change_type = serializers.ChoiceField(choices=ChangeType.choices, required=False)
+    approval_status = serializers.ChoiceField(choices=ApprovalStatus.choices, required=False)
 
     class Meta:
         model = Change
-        fields = ["change_type", "summary", "estimated_hours", "estimated_charge"]
+        fields = ["change_type", "summary", "estimated_hours", "estimated_charge", "approval_status"]
 
 
 class ChangeApproveSerializer(serializers.Serializer):

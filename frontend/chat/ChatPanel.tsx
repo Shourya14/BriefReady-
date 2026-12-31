@@ -5,6 +5,7 @@ import { Loader2, Mic, Paperclip, Send, X } from "lucide-react";
 import ProjectSuggestionBox from "@/workspace/ProjectSuggestionBox";
 import { apiFetch } from "@/lib/api";
 import { ACTION_MENU, PROJECT_TYPES, SAMPLE_MESSAGES } from "@/lib/sampleData";
+import { useWorkspace } from "@/lib/workspaceContext";
 import type { ActionKey, ChatMessage, ProjectType, TabKey } from "@/lib/types";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -47,10 +48,15 @@ export default function ChatPanel({
   onProjectTypeChange,
   onActionSelect,
 }: ChatPanelProps) {
+  const { activeChatId, isSignedIn } = useWorkspace();
   const [draft, setDraft] = useState("");
   const [action, setAction] = useState<ActionKey>("analyse_request");
 
-  const [messages, setMessages] = useState<ChatMessage[]>(SAMPLE_MESSAGES);
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    isSignedIn ? [] : SAMPLE_MESSAGES
+  );
+  const [isSending, setIsSending] = useState(false);
+  const [isListening, setIsListening] = useState(false);
   const [uploadState, setUploadState] = useState<UploadState>({ status: "idle" });
   const [showSuggestion, setShowSuggestion] = useState(true);
   const nextId = useRef(0);
@@ -66,6 +72,43 @@ export default function ChatPanel({
     activeProjectIdRef.current = projectId;
     setUploadState({ status: "idle" });
   }, [projectId]);
+
+  useEffect(() => {
+    if (!isSignedIn) {
+      setMessages(SAMPLE_MESSAGES);
+      return;
+    }
+    if (!activeChatId) {
+      setMessages([]);
+      return;
+    }
+    let cancelled = false;
+    apiFetch<Array<{ id: string; role: "user" | "assistant"; content: string; created_at?: string }>>(
+      `/chats/${encodeURIComponent(activeChatId)}/messages/`
+    )
+      .then((rows) => {
+        if (cancelled) return;
+        setMessages(
+          rows.map((m) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            timestamp: m.created_at
+              ? new Date(m.created_at).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "",
+          }))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setMessages([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeChatId, isSignedIn]);
 
   useEffect(() => {
     // Keep the newest message in view, but do not scroll on first load.
@@ -123,6 +166,16 @@ export default function ChatPanel({
           status: "success",
           fileName: result.file_name || file.name,
         });
+        if (result.source_id && result.has_readable_text) {
+          await apiFetch(`/projects/${encodeURIComponent(targetProjectId)}/analyze/`, {
+            method: "POST",
+            body: JSON.stringify({ source_id: result.source_id }),
+          });
+          window.dispatchEvent(
+            new CustomEvent("briefready:project-updated", { detail: { projectId: targetProjectId } })
+          );
+          if (window.innerWidth >= 1024) onActionSelect("points");
+        }
       }
     } catch (err) {
       if (activeProjectIdRef.current?.trim() === targetProjectId) {
@@ -134,31 +187,154 @@ export default function ChatPanel({
     }
   }
 
-  function sendMessage() {
+  async function sendMessage() {
     const content = draft.trim();
     const chosen = ACTION_MENU.find((item) => item.value === action);
-    if (!content || !chosen) return;
+    if (!content || !chosen || isSending) return;
 
     const timestamp = new Date().toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
     });
     const id = ++nextId.current;
+    setDraft("");
 
     setMessages((current) => [
       ...current,
       { id: `local-${id}-user`, role: "user", content, timestamp },
+    ]);
+
+    if (!isSignedIn) {
+      setMessages((current) => [
+        ...current,
+        {
+          id: `local-${id}-reply`,
+          role: "assistant",
+          content: `Sample reply (sign in to use live AI): "${chosen.label}" results will appear in the ${chosen.opensTab} tab.`,
+          timestamp,
+        },
+      ]);
+      if (window.innerWidth >= 1024) onActionSelect(chosen.opensTab);
+      return;
+    }
+
+    if (!hasRealProjectId || !trimmedProjectId) {
+      setMessages((current) => [
+        ...current,
+        {
+          id: `local-${id}-reply`,
+          role: "assistant",
+          content: "Please choose or create a project first so I can save and analyse this.",
+          timestamp,
+        },
+      ]);
+      return;
+    }
+
+    setIsSending(true);
+    const progressId = `local-${id}-progress`;
+    setMessages((current) => [
+      ...current,
       {
-        id: `local-${id}-reply`,
+        id: progressId,
         role: "assistant",
-        content: `Sample reply (AI not connected yet): "${chosen.label}" results will appear in the ${chosen.opensTab} tab.`,
+        content: action === "analyse_request" ? "Analysing client request..." : `Running ${chosen.label}...`,
         timestamp,
       },
     ]);
-    setDraft("");
 
-    // On small screens the panel covers the chat, so do not open it on Send.
-    if (window.innerWidth >= 1024) onActionSelect(chosen.opensTab);
+    try {
+      if (activeChatId) {
+        await apiFetch(`/chats/${encodeURIComponent(activeChatId)}/messages/`, {
+          method: "POST",
+          body: JSON.stringify({ role: "user", content }),
+        });
+      }
+
+      let effectiveAction: ActionKey = action;
+      if (/will this fit my schedule|fit my schedule|fit report|can i take this/i.test(content)) {
+        effectiveAction = "fit_report";
+      }
+      const targetTab = ACTION_MENU.find((i) => i.value === effectiveAction)?.opensTab ?? chosen.opensTab;
+
+      let replyText = `Done. Opening ${targetTab} tab.`;
+      if (effectiveAction === "analyse_request") {
+        const source = await apiFetch<{ id: string }>(
+          `/projects/${encodeURIComponent(trimmedProjectId)}/sources/`,
+          {
+            method: "POST",
+            body: JSON.stringify({ source_type: "paste", raw_text: content }),
+          }
+        );
+        const analysis = await apiFetch<{ completeness_score?: number; points?: unknown[]; conflicts?: string[] }>(
+          `/projects/${encodeURIComponent(trimmedProjectId)}/analyze/`,
+          {
+            method: "POST",
+            body: JSON.stringify({ source_id: source.id }),
+          }
+        );
+        const count = Array.isArray(analysis.points) ? analysis.points.length : 0;
+        const score = typeof analysis.completeness_score === "number" ? `${analysis.completeness_score}%` : "updated";
+        const conflictNote = Array.isArray(analysis.conflicts) && analysis.conflicts.length > 0
+          ? ` Warning: ${analysis.conflicts[0]}`
+          : "";
+        replyText = `Analysed request: ${count} points extracted (completeness ${score}).${conflictNote}`;
+      } else if (effectiveAction === "ask_client") {
+        const qs = await apiFetch<unknown[]>(
+          `/projects/${encodeURIComponent(trimmedProjectId)}/questions/generate/`,
+          { method: "POST" }
+        );
+        replyText = `Generated ${Array.isArray(qs) ? qs.length : 0} ranked questions for the client.`;
+      } else if (effectiveAction === "fit_report") {
+        const fit = await apiFetch<{ suggestion?: string; completeness_score?: number }>(
+          `/projects/${encodeURIComponent(trimmedProjectId)}/fit/`,
+          { method: "POST", body: JSON.stringify({}) }
+        );
+        replyText = `Fit report ready: ${fit.suggestion ?? "assessed"} (completeness ${fit.completeness_score ?? 0}%).`;
+      } else if (effectiveAction === "create_brief" || effectiveAction === "workflow_diagram") {
+        const brief = await apiFetch<{ version?: number }>(
+          `/projects/${encodeURIComponent(trimmedProjectId)}/briefs/`,
+          { method: "POST" }
+        );
+        replyText = `Created Brief v${brief.version ?? 1} with checklist and workflow steps.`;
+      } else if (effectiveAction === "check_changes") {
+        const ch = await apiFetch<{ changes?: unknown[]; detail?: string }>(
+          `/projects/${encodeURIComponent(trimmedProjectId)}/changes/`,
+          { method: "POST", body: JSON.stringify({ raw_text: content }) }
+        );
+        const cnt = Array.isArray(ch.changes) ? ch.changes.length : 0;
+        replyText = cnt > 0 ? `Detected ${cnt} scope change(s) against the agreed brief.` : (ch.detail ?? "No scope changes detected.");
+      } else if (effectiveAction === "status_update") {
+        const st = await apiFetch<{ draft_message?: string }>(
+          `/projects/${encodeURIComponent(trimmedProjectId)}/status-draft/`,
+          { method: "POST" }
+        );
+        replyText = st.draft_message ? `Client update drafted:\n\n${st.draft_message}` : "Status update drafted.";
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("briefready:project-updated", { detail: { projectId: trimmedProjectId } })
+      );
+
+      if (activeChatId) {
+        await apiFetch(`/chats/${encodeURIComponent(activeChatId)}/messages/`, {
+          method: "POST",
+          body: JSON.stringify({ role: "assistant", content: replyText }),
+        });
+      }
+
+      setMessages((current) =>
+        current.map((m) => (m.id === progressId ? { ...m, content: replyText } : m))
+      );
+      if (window.innerWidth >= 1024) onActionSelect(targetTab);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Request failed.";
+      setMessages((current) =>
+        current.map((m) => (m.id === progressId ? { ...m, content: `Error: ${msg}` } : m))
+      );
+    } finally {
+      setIsSending(false);
+    }
   }
 
   function handleSend(e: React.FormEvent) {
@@ -179,11 +355,8 @@ export default function ChatPanel({
       <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto max-w-2xl space-y-4">
           <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-            <strong>Notice:</strong> When AI analysis is connected, pasted text will be
-            sent to Gemini. Remove passwords and ID numbers first.{" "}
-            <span className="ml-1 rounded-full bg-white px-2 py-0.5 text-[11px] text-slate-500">
-              Sample · Shravani
-            </span>
+            <strong>Privacy notice:</strong> Pasted text is sent to Gemini for AI
+            analysis. Remove passwords and ID numbers first.
           </div>
 
           {messages.map((msg) => (
@@ -209,14 +382,15 @@ export default function ChatPanel({
               </div>
             </div>
           ))}
-          {showSuggestion ? (
+          {!isSignedIn && showSuggestion && (
             <div className="space-y-1.5">
               <p className="text-[11px] font-medium text-slate-500">
-                Sample project suggestion — backend endpoint not built yet. Nothing moves without your confirmation.
+                Sample project suggestion — sign in to match against your real projects.
               </p>
               <ProjectSuggestionBox onDismiss={() => setShowSuggestion(false)} />
             </div>
-          ) : (
+          )}
+          {!isSignedIn && !showSuggestion && (
             <div>
               <button
                 type="button"
@@ -339,10 +513,44 @@ export default function ChatPanel({
 
             <button
               type="button"
-              title="Voice input (coming soon)"
-              aria-label="Voice input (coming soon)"
-              disabled
-              className="disabled:opacity-40 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              title="Voice input"
+              aria-label="Voice input"
+              onClick={() => {
+                const win = window as unknown as {
+                  SpeechRecognition?: new () => {
+                    lang: string;
+                    interimResults: boolean;
+                    onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+                    onend: () => void;
+                    onerror: () => void;
+                    start: () => void;
+                  };
+                  webkitSpeechRecognition?: new () => {
+                    lang: string;
+                    interimResults: boolean;
+                    onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+                    onend: () => void;
+                    onerror: () => void;
+                    start: () => void;
+                  };
+                };
+                const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+                if (!SpeechRec) return;
+                const rec = new SpeechRec();
+                rec.lang = "en-US";
+                rec.interimResults = false;
+                setIsListening(true);
+                rec.onresult = (event) => {
+                  const transcript = event.results?.[0]?.[0]?.transcript ?? "";
+                  if (transcript) setDraft((prev) => (prev ? `${prev} ${transcript}` : transcript));
+                };
+                rec.onend = () => setIsListening(false);
+                rec.onerror = () => setIsListening(false);
+                rec.start();
+              }}
+              className={`rounded-lg p-2 hover:bg-slate-100 hover:text-slate-800 ${
+                isListening ? "bg-rose-100 text-rose-700" : "text-slate-500"
+              }`}
             >
               <Mic className="h-4 w-4" />
             </button>

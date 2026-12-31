@@ -149,6 +149,11 @@ class QuestionListCreateView(APIView):
         point = None
         point_id = data.get("point_id")
         if point_id is not None:
+            try:
+                import uuid
+                uuid.UUID(str(point_id))
+            except (ValueError, TypeError):
+                return Response({"detail": "Invalid point_id format."}, status=status.HTTP_400_BAD_REQUEST)
             point = get_object_or_404(Point, id=point_id, project=project)
 
         question = Question.objects.create(
@@ -198,6 +203,14 @@ class QuestionDetailView(APIView):
             question.answer = data["answer"]
 
         question.save()
+        if question.status == QuestionStatus.ANSWERED or (question.answer or "").strip():
+            if question.point is not None and question.point.label != PointLabel.CONFIRMED:
+                question.point.label = PointLabel.CONFIRMED
+                question.point.save(update_fields=["label", "updated_at"])
+            project.completeness_score = calculate_completeness_score(
+                Point.objects.filter(project=project), project.project_type
+            )
+            project.save(update_fields=["completeness_score", "updated_at"])
         return Response(_serialize_question(question), status=status.HTTP_200_OK)
 
 
@@ -282,6 +295,63 @@ class BriefDetailView(APIView):
         return Response(_serialize_brief(brief), status=status.HTTP_200_OK)
 
 
+class QuestionGenerateView(APIView):
+    """Generate ranked client questions from Unclear and Missing points."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, project_id):
+        project = get_owned_project_or_404(request.user, project_id)
+        points = Point.objects.filter(
+            project=project,
+            label__in=[PointLabel.UNCLEAR, PointLabel.MISSING],
+        ).order_by("created_at")
+
+        existing_point_ids = set(
+            Question.objects.filter(project=project, point__isnull=False).values_list("point_id", flat=True)
+        )
+        existing_texts = {
+            " ".join(t.lower().split())
+            for t in Question.objects.filter(project=project).values_list("text", flat=True)
+        }
+
+        created = []
+        for pt in points:
+            if pt.id in existing_point_ids:
+                continue
+            cat_lower = (pt.category or "").lower()
+            key_lower = (pt.checklist_key or "").lower()
+            if any(k in cat_lower or k in key_lower for k in ("price", "budget", "cost", "deadline", "timeline", "date")):
+                priority = QuestionPriority.PRICE_DEADLINE
+                q_cat = "price" if any(k in cat_lower or k in key_lower for k in ("price", "budget", "cost")) else "deadline"
+            elif any(k in cat_lower or k in key_lower for k in ("style", "design", "tone", "brand", "color")):
+                priority = QuestionPriority.STYLE
+                q_cat = "style"
+            else:
+                priority = QuestionPriority.SCOPE
+                q_cat = "scope"
+
+            prefix = "Could you clarify" if pt.label == PointLabel.UNCLEAR else "Could you share details on"
+            q_text = f"{prefix}: {pt.text.rstrip('.')}?"
+            if " ".join(q_text.lower().split()) in existing_texts:
+                continue
+
+            q = Question.objects.create(
+                owner=request.user,
+                project=project,
+                point=pt,
+                text=q_text,
+                priority=priority,
+                category=q_cat,
+                status=QuestionStatus.OPEN,
+            )
+            created.append(q)
+            existing_texts.add(" ".join(q_text.lower().split()))
+
+        all_questions = Question.objects.filter(project=project).order_by("created_at")
+        return Response([_serialize_question(q) for q in all_questions], status=status.HTTP_200_OK)
+
+
 class BriefAgreeView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -299,3 +369,60 @@ class BriefAgreeView(APIView):
             project.save(update_fields=["status", "updated_at"])
 
         return Response(_serialize_brief(brief), status=status.HTTP_200_OK)
+
+
+class QuestionGenerateView(APIView):
+    """Generate ranked client questions from Unclear and Missing points."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, project_id):
+        project = get_owned_project_or_404(request.user, project_id)
+        points = Point.objects.filter(
+            project=project,
+            label__in=[PointLabel.UNCLEAR, PointLabel.MISSING],
+        ).order_by("created_at")
+
+        existing_point_ids = set(
+            Question.objects.filter(project=project, point__isnull=False).values_list("point_id", flat=True)
+        )
+        existing_texts = {
+            " ".join(t.lower().split())
+            for t in Question.objects.filter(project=project).values_list("text", flat=True)
+        }
+
+        created = []
+        for pt in points:
+            if pt.id in existing_point_ids:
+                continue
+            cat_lower = (pt.category or "").lower()
+            key_lower = (pt.checklist_key or "").lower()
+            if any(k in cat_lower or k in key_lower for k in ("price", "budget", "cost", "deadline", "timeline", "date")):
+                priority = QuestionPriority.PRICE_DEADLINE
+                q_cat = "price" if any(k in cat_lower or k in key_lower for k in ("price", "budget", "cost")) else "deadline"
+            elif any(k in cat_lower or k in key_lower for k in ("style", "design", "tone", "brand", "color")):
+                priority = QuestionPriority.STYLE
+                q_cat = "style"
+            else:
+                priority = QuestionPriority.SCOPE
+                q_cat = "scope"
+
+            prefix = "Could you clarify" if pt.label == PointLabel.UNCLEAR else "Could you share details on"
+            q_text = f"{prefix}: {pt.text.rstrip('.')}?"
+            if " ".join(q_text.lower().split()) in existing_texts:
+                continue
+
+            q = Question.objects.create(
+                owner=request.user,
+                project=project,
+                point=pt,
+                text=q_text,
+                priority=priority,
+                category=q_cat,
+                status=QuestionStatus.OPEN,
+            )
+            created.append(q)
+            existing_texts.add(" ".join(q_text.lower().split()))
+
+        all_questions = Question.objects.filter(project=project).order_by("created_at")
+        return Response([_serialize_question(q) for q in all_questions], status=status.HTTP_200_OK)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,6 +10,8 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { useWorkspace } from "@/lib/workspaceContext";
 import {
   DEFAULT_WORKSPACE_PROJECT_ID,
   getWorkspaceSample,
@@ -99,6 +101,7 @@ export default function FitPane({
   viewState = "normal",
   onRetry,
 }: FitPaneProps) {
+  const { isSignedIn } = useWorkspace();
   const [sampleProjectId, setSampleProjectId] = useState(
     DEFAULT_WORKSPACE_PROJECT_ID
   );
@@ -106,18 +109,70 @@ export default function FitPane({
   const bundle = getWorkspaceSample(effectiveProjectId);
 
   const [estimatedHours, setEstimatedHours] = useState<string>(
-    bundle ? String(bundle.fit.default_estimated_hours) : ""
+    bundle ? String(bundle.fit.default_estimated_hours) : "10"
   );
+  const [liveFit, setLiveFit] = useState<FitReportSample | null>(null);
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+
+  const fetchLiveFit = useCallback(async (hoursVal?: number) => {
+    if (!isSignedIn || !projectId) return;
+    setLiveLoading(true);
+    setLiveError(null);
+    try {
+      const body =
+        typeof hoursVal === "number" && !Number.isNaN(hoursVal) && hoursVal > 0
+          ? { estimated_hours: hoursVal }
+          : {};
+      const data = await apiFetch<FitReportSample>(
+        `/projects/${encodeURIComponent(projectId)}/fit/`,
+        { method: "POST", body: JSON.stringify(body) }
+      );
+      setLiveFit(data);
+    } catch (err) {
+      setLiveError(err instanceof Error ? err.message : "Failed to load fit report.");
+    } finally {
+      setLiveLoading(false);
+    }
+  }, [isSignedIn, projectId]);
 
   // Strictly reset hours whenever the active project changes.
   useEffect(() => {
     const nextBundle = getWorkspaceSample(effectiveProjectId);
     setEstimatedHours(
-      nextBundle ? String(nextBundle.fit.default_estimated_hours) : ""
+      nextBundle ? String(nextBundle.fit.default_estimated_hours) : "10"
     );
-  }, [effectiveProjectId]);
+    setLiveFit(null);
+    if (isSignedIn && projectId) {
+      fetchLiveFit(10);
+    }
+  }, [effectiveProjectId, isSignedIn, projectId, fetchLiveFit]);
 
-  if (!bundle) {
+  if (isSignedIn && projectId) {
+    if (liveLoading && !liveFit) {
+      return (
+        <div className="flex items-center gap-2 py-6 text-xs text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin" /> Running fit check...
+        </div>
+      );
+    }
+    if (liveError && !liveFit) {
+      return (
+        <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
+          <p>{liveError}</p>
+          <button
+            type="button"
+            onClick={() => fetchLiveFit(Number(estimatedHours) || 10)}
+            className="rounded-lg bg-rose-700 px-3 py-1 text-white"
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
+  }
+
+  if (!bundle && !liveFit) {
     return (
       <div className="space-y-3">
         {!projectId && (
@@ -146,9 +201,9 @@ export default function FitPane({
   }
 
   const activeFit: FitReportSample =
-    viewState === "cannot_assess" ? bundle.cannot_assess_fit : bundle.fit;
+    liveFit ?? (viewState === "cannot_assess" ? bundle!.cannot_assess_fit : bundle!.fit);
 
-  const sampleHours = activeFit.default_estimated_hours;
+  const sampleHours = activeFit.default_estimated_hours ?? 10;
   const parsedHours = Number(estimatedHours);
   const hoursDiffer =
     estimatedHours.trim() === "" ||
@@ -194,13 +249,17 @@ export default function FitPane({
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-slate-900">Project Fit Report</h3>
-          <p className="truncate text-[11px] text-slate-500">
-            {bundle.project_name} · {bundle.client_name}
-          </p>
+          {bundle && (
+            <p className="truncate text-[11px] text-slate-500">
+              {bundle.project_name} · {bundle.client_name}
+            </p>
+          )}
         </div>
-        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
-          Sample data
-        </span>
+        {!liveFit && (
+          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
+            Sample data
+          </span>
+        )}
       </div>
 
       {/* Loading state (prop-driven) */}
@@ -236,7 +295,7 @@ export default function FitPane({
               </p>
               <p className="mt-0.5 text-xs text-rose-800">
                 The backend endpoint{" "}
-                <code>POST /projects/{bundle.project_id}/fit/</code> is unavailable or
+                <code>POST /projects/{effectiveProjectId}/fit/</code> is unavailable or
                 not implemented yet.
               </p>
             </div>
@@ -281,7 +340,16 @@ export default function FitPane({
                 onChange={(e) => setEstimatedHours(e.target.value)}
                 className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none"
               />
-              {hoursDiffer && (
+              {isSignedIn && projectId ? (
+                <button
+                  type="button"
+                  onClick={() => fetchLiveFit(Number(estimatedHours) || 10)}
+                  disabled={liveLoading}
+                  className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {liveLoading ? "Checking..." : "Update Fit"}
+                </button>
+              ) : hoursDiffer && (
                 <button
                   type="button"
                   onClick={() => setEstimatedHours(String(sampleHours))}
@@ -445,7 +513,7 @@ export default function FitPane({
               </p>
               <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-amber-900">
                 {activeFit.risks.map((risk, idx) => (
-                  <li key={`${bundle.project_id}-risk-${idx}`}>{risk}</li>
+                  <li key={`${effectiveProjectId}-risk-${idx}`}>{risk}</li>
                 ))}
               </ul>
             </div>

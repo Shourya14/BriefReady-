@@ -29,6 +29,14 @@ class AnalyzeRequestView(APIView):
         source = None
         source_id = data.get("source_id")
         if source_id:
+            try:
+                import uuid
+                uuid.UUID(str(source_id))
+            except (ValueError, TypeError):
+                return Response(
+                    {"detail": "Invalid source_id format."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             source = Source.objects.filter(id=source_id, project=project).first()
             if source is None:
                 return Response(

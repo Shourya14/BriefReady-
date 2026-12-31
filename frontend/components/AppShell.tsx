@@ -385,9 +385,9 @@ export default function AppShell() {
       case "brief":
         return <BriefPane projectId={panelProjectId} />;
       case "changes":
-        return <ChangesPane />;
+        return <ChangesPane projectId={panelProjectId} />;
       case "status":
-        return <StatusPane />;
+        return <StatusPane projectId={panelProjectId} />;
     }
   }
 
@@ -834,12 +834,49 @@ export default function AppShell() {
               </span>
               <button
                 type="button"
-                title="Export (coming soon)"
+                title="Export project brief"
+                onClick={async () => {
+                  if (!isSignedIn || !activeRealProject?.id) return;
+                  try {
+                    const [pts, brs] = await Promise.all([
+                      apiFetch(`/projects/${encodeURIComponent(activeRealProject.id)}/points/`),
+                      apiFetch(`/projects/${encodeURIComponent(activeRealProject.id)}/briefs/`),
+                    ]);
+                    const blob = new Blob(
+                      [JSON.stringify({ project: activeRealProject, points: pts, briefs: brs }, null, 2)],
+                      { type: "application/json" }
+                    );
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `${activeRealProject.name.replace(/\s+/g, "-").toLowerCase()}-export.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  } catch {
+                    // ignore
+                  }
+                }}
                 className="hidden items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:flex"
               >
                 <Download className="h-3.5 w-3.5" />
                 Export
               </button>
+              {isSignedIn && activeRealProject?.id && (
+                <button
+                  type="button"
+                  title="Delete project"
+                  onClick={async () => {
+                    if (!window.confirm(`Delete "${activeRealProject.name}" and all its files and data?`)) return;
+                    await apiFetch(`/projects/${encodeURIComponent(activeRealProject.id)}/`, { method: "DELETE" });
+                    setProjects((prev) => prev.filter((p) => p.id !== activeRealProject.id));
+                    setActiveProjectId(null);
+                    setActiveChatId(null);
+                  }}
+                  className="hidden items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:flex"
+                >
+                  Delete
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setMobilePanelOpen(true)}

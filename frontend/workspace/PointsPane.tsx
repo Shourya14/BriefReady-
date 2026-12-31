@@ -87,7 +87,12 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
         ]);
         if (!cancelled) {
           if (Array.isArray(sources) && sources.length > 0) {
-            setLiveSourceText(sources[0].raw_text);
+            setLiveSourceText(
+              sources
+                .map((s) => s.raw_text)
+                .filter((t) => typeof t === "string" && t.trim().length > 0)
+                .join("\n\n---\n\n")
+            );
           }
           if (Array.isArray(points)) {
             setLivePoints(points);
@@ -99,8 +104,16 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
       }
     }
     loadLiveWorkspace();
+    const handleUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ projectId?: string }>).detail;
+      if (!detail?.projectId || detail.projectId === effectiveProjectId) {
+        loadLiveWorkspace();
+      }
+    };
+    window.addEventListener("briefready:project-updated", handleUpdated);
     return () => {
       cancelled = true;
+      window.removeEventListener("briefready:project-updated", handleUpdated);
     };
   }, [effectiveProjectId]);
 
@@ -109,6 +122,37 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
       markRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }, [selectedQuote, effectiveProjectId]);
+
+  const [editingPointId, setEditingPointId] = useState<string | null>(null);
+  const [editPointText, setEditPointText] = useState("");
+  const [editPointLabel, setEditPointLabel] = useState<PointItem["label"]>("confirmed");
+  const [savingPoint, setSavingPoint] = useState(false);
+
+  async function handleSavePointEdit(pointId: string) {
+    if (!projectId || !editPointText.trim()) return;
+    setSavingPoint(true);
+    try {
+      const updated = await apiFetch<PointItem>(
+        `/projects/${encodeURIComponent(projectId)}/points/${encodeURIComponent(pointId)}/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            text: editPointText.trim(),
+            label: editPointLabel,
+          }),
+        }
+      );
+      setLivePoints((prev) =>
+        (prev ?? []).map((p) => (p.id === pointId ? updated : p))
+      );
+      setEditingPointId(null);
+      window.dispatchEvent(
+        new CustomEvent("briefready:project-updated", { detail: { projectId } })
+      );
+    } finally {
+      setSavingPoint(false);
+    }
+  }
 
   const activePoints = livePoints ?? bundle?.points ?? [];
   const activeRawText = liveSourceText ?? bundle?.source.raw_text ?? "";
@@ -379,6 +423,61 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
                     </p>
                   )}
                 </button>
+
+                {isLive && projectId && (
+                  <div className="mt-2 border-t border-slate-100 pt-2">
+                    {editingPointId === point.id ? (
+                      <div className="space-y-2">
+                        <input
+                          type="text"
+                          value={editPointText}
+                          onChange={(e) => setEditPointText(e.target.value)}
+                          className="w-full rounded border border-slate-300 px-2 py-1 text-xs text-slate-800"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={editPointLabel}
+                            onChange={(e) =>
+                              setEditPointLabel(e.target.value as PointItem["label"])
+                            }
+                            className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700"
+                          >
+                            <option value="confirmed">Confirmed</option>
+                            <option value="unclear">Unclear</option>
+                            <option value="missing">Missing</option>
+                          </select>
+                          <button
+                            type="button"
+                            disabled={savingPoint}
+                            onClick={() => handleSavePointEdit(point.id)}
+                            className="rounded bg-slate-900 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingPointId(null)}
+                            className="rounded border border-slate-200 px-2.5 py-1 text-xs text-slate-600"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingPointId(point.id);
+                          setEditPointText(point.text);
+                          setEditPointLabel(point.label);
+                        }}
+                        className="text-[11px] font-medium text-slate-500 hover:text-slate-900"
+                      >
+                        Edit / relabel
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {isSelected &&
                   point.quote &&

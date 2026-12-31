@@ -85,6 +85,20 @@ class ProfileSerializer(serializers.ModelSerializer):
             "past_work",
             "tools",
             "reference_links",
+            "headline",
+            "about",
+            "skill_items",
+            "languages",
+            "portfolio",
+            "experience",
+            "education",
+            "certificates",
+            "packages",
+            "time_zone",
+            "working_days",
+            "start_time",
+            "end_time",
+            "breaks",
         ]
         read_only_fields = ["id"]
 

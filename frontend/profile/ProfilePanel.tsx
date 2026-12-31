@@ -817,8 +817,48 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
     }
   }
 
-  function handleReadPastedText() {
+  const [parsingProfile, setParsingProfile] = useState(false);
+
+  async function handleReadPastedText() {
     setAppliedNotice("");
+    if (viewMode !== "sample_readonly" && pastedText.trim()) {
+      setParsingProfile(true);
+      try {
+        const aiParsed = await apiFetch<Record<string, unknown>>("/profiles/parse/", {
+          method: "POST",
+          body: JSON.stringify({ raw_text: pastedText }),
+        });
+        const fallback = parseProfileTextSample(pastedText);
+        const merged = { ...fallback.proposed_profile } as Record<string, unknown>;
+        Object.entries(aiParsed || {}).forEach(([k, v]) => {
+          if (v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)) {
+            merged[k] = v;
+          }
+        });
+        const result = {
+          ...fallback,
+          proposed_profile: merged as typeof fallback.proposed_profile,
+        };
+        setParseResult(result);
+        const nextSelected: Record<string, boolean> = {};
+        const nextEdits: Record<string, string> = {};
+        (Object.keys(result.proposed_profile) as ReviewFieldKey[]).forEach((key) => {
+          if (key === "skills" && result.proposed_profile.skill_items) return;
+          const val = result.proposed_profile[key];
+          if (val === undefined || val === null) return;
+          nextSelected[key] = true;
+          nextEdits[key] = formatReviewValue(val);
+        });
+        setSelectedFields(nextSelected);
+        setProposedEdits(nextEdits);
+        return;
+      } catch {
+        // Fall back to local parser if backend is unreachable
+      } finally {
+        setParsingProfile(false);
+      }
+    }
+
     const result = parseProfileTextSample(pastedText);
     setParseResult(result);
 
@@ -1126,10 +1166,15 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={parsingProfile || !pastedText.trim()}
             onClick={handleReadPastedText}
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
           >
-            Read text (sample)
+            {parsingProfile
+              ? "Reading with AI..."
+              : viewMode !== "sample_readonly"
+              ? "Read text with AI"
+              : "Read text (sample)"}
           </button>
           <button
             type="button"

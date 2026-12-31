@@ -16,7 +16,6 @@ from pydantic import ValidationError
 
 from core.models import EditedBy, Point, PointCategory, PointLabel, Project, ProjectType, Source
 
-from .conflict_services import detect_request_conflicts
 from .schemas import AnalysisResult, ExtractedPoint
 
 logger = logging.getLogger(__name__)
@@ -132,11 +131,29 @@ def get_checklist_for_project_type(project_type: str) -> tuple[str, ...]:
     return PROJECT_TYPE_CHECKLISTS.get(project_type, PROJECT_TYPE_CHECKLISTS[ProjectType.OTHER])
 
 
+def _normalize_quotes(text: str) -> str:
+    """Normalize curly apostrophes and quotation marks to straight ASCII equivalents."""
+    return (
+        (text or "")
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+    )
+
+
 def verify_quote_in_text(quote: str, raw_text: str) -> bool:
-    """Verify that quote appears in raw_text as whole words (case-insensitive, normalized spaces)."""
-    norm_quote = " ".join((quote or "").split())
-    norm_text = " ".join((raw_text or "").split())
+    """Verify that a meaningful quote appears in raw_text as whole words."""
+    norm_quote = " ".join(_normalize_quotes(quote).split())
+    norm_text = " ".join(_normalize_quotes(raw_text).split())
     if not norm_quote or not norm_text:
+        return False
+    # Reject trivial single-letter or ultra-short non-numeric quotes like "a".
+    if len(norm_quote) < 3 or (
+        len(norm_quote.split()) == 1
+        and len(norm_quote) < 4
+        and not any(ch.isdigit() for ch in norm_quote)
+    ):
         return False
     pattern = r"(?<!\w)" + re.escape(norm_quote) + r"(?!\w)"
     return re.search(pattern, norm_text, flags=re.IGNORECASE) is not None
@@ -159,6 +176,12 @@ def apply_quote_gate(point: ExtractedPoint, raw_text: str) -> VerifiedPointData:
         )
 
     quote_found = verify_quote_in_text(raw_quote, raw_text)
+    if quote_found and label == PointLabel.CONFIRMED:
+        text_numbers = re.findall(r"\d+", point.text or "")
+        norm_quote_digits = _normalize_quotes(raw_quote)
+        if any(num not in norm_quote_digits for num in text_numbers):
+            quote_found = False
+
     if not quote_found:
         # Quote not found in raw_text: never save as confirmed, clear quote, mark unverified & flagged.
         downgraded_label = PointLabel.UNCLEAR if label == PointLabel.CONFIRMED else label
@@ -217,30 +240,49 @@ def call_gemini_analysis(raw_text: str, project_type: str) -> AnalysisResult:
         "</client_message>"
     )
 
-    try:
-        client = genai.Client(
-            api_key=api_key,
-            http_options=genai_types.HttpOptions(timeout=int(GEMINI_TIMEOUT_SECONDS * 1000)),
-        )
-        response = client.models.generate_content(
-            model=model_name,
-            contents=user_prompt,
-            config=genai_types.GenerateContentConfig(
-                system_instruction=SYSTEM_INSTRUCTION,
-                response_mime_type="application/json",
-                response_schema=AnalysisResult,
-                temperature=0.1,
-                thinking_config=genai_types.ThinkingConfig(
-                    thinking_level=genai_types.ThinkingLevel.LOW
-                ),
-            ),
-        )
-    except (genai_errors.APIError, TimeoutError, OSError) as exc:
-        logger.warning("Gemini API call failed: %s", type(exc).__name__)
-        raise GeminiServiceError("AI analysis service is temporarily unavailable.") from exc
-    except Exception as exc:
-        logger.exception("Unexpected error calling Gemini: %s", type(exc).__name__)
-        raise GeminiServiceError("AI analysis failed.") from exc
+    client = genai.Client(
+        api_key=api_key,
+        http_options=genai_types.HttpOptions(timeout=int(GEMINI_TIMEOUT_SECONDS * 1000)),
+    )
+
+    candidate_models = list(
+        dict.fromkeys([model_name, "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-flash-latest"])
+    )
+    response = None
+    last_exc: Exception | None = None
+
+    for candidate in candidate_models:
+        for use_thinking in (True, False):
+            try:
+                cfg_kwargs: dict = {
+                    "system_instruction": SYSTEM_INSTRUCTION,
+                    "response_mime_type": "application/json",
+                    "response_schema": AnalysisResult,
+                    "temperature": 0.1,
+                }
+                if use_thinking:
+                    cfg_kwargs["thinking_config"] = genai_types.ThinkingConfig(
+                        thinking_level=genai_types.ThinkingLevel.LOW
+                    )
+                response = client.models.generate_content(
+                    model=candidate,
+                    contents=user_prompt,
+                    config=genai_types.GenerateContentConfig(**cfg_kwargs),
+                )
+                last_exc = None
+                break
+            except (genai_errors.APIError, TimeoutError, OSError) as exc:
+                last_exc = exc
+                logger.warning("Gemini API call failed for %s (thinking=%s): %s", candidate, use_thinking, exc)
+            except Exception as exc:
+                last_exc = exc
+                logger.exception("Unexpected error calling Gemini %s: %s", candidate, exc)
+                break
+        if response is not None:
+            break
+
+    if response is None:
+        raise GeminiServiceError("AI analysis service is temporarily unavailable.") from last_exc
 
     parsed = getattr(response, "parsed", None)
     if isinstance(parsed, AnalysisResult):
@@ -257,11 +299,12 @@ def call_gemini_analysis(raw_text: str, project_type: str) -> AnalysisResult:
         raise GeminiServiceError("AI analysis returned invalid structured output.") from exc
 
 
-def _point_identity_key(category: str, checklist_key: str, text: str) -> tuple[str, str]:
+def _point_identity_key(category: str, checklist_key: str, text: str, quote: str = "") -> tuple[str, str]:
     """Return a stable matching key for updating AI points on re-run."""
+    norm_text = " ".join((text or "").lower().split())
     if checklist_key:
-        return ("checklist", checklist_key)
-    return ("text", f"{category}:{text.lower()}")
+        return ("checklist", f"{checklist_key}:{norm_text or quote.lower().strip()}")
+    return ("text", f"{category}:{norm_text}")
 
 
 def analyze_and_save_project(
@@ -284,15 +327,22 @@ def analyze_and_save_project(
             for p in existing_points
             if p.edited_by == EditedBy.USER
         }
+        user_edited_checklist_keys = {
+            p.checklist_key
+            for p in existing_points
+            if p.edited_by == EditedBy.USER and p.checklist_key
+        }
         ai_points_by_key = {
             _point_identity_key(p.category, p.checklist_key, p.text): p
             for p in existing_points
             if p.edited_by == EditedBy.AI
         }
 
+        seen_keys: set[tuple[str, str]] = set()
         for vp in verified_points:
-            key = _point_identity_key(vp.category, vp.checklist_key, vp.text)
-            if key in user_edited_keys:
+            key = _point_identity_key(vp.category, vp.checklist_key, vp.text, vp.quote)
+            seen_keys.add(key)
+            if key in user_edited_keys or (vp.checklist_key and vp.checklist_key in user_edited_checklist_keys):
                 # Never add an AI duplicate of a user-edited point.
                 continue
 
@@ -334,10 +384,22 @@ def analyze_and_save_project(
                     checklist_key=vp.checklist_key,
                 )
 
+        # Retire AI points that the new run no longer returns (keep user-edited points).
+        stale_ids = [p.id for k, p in ai_points_by_key.items() if k not in seen_keys]
+        if stale_ids:
+            Point.objects.filter(id__in=stale_ids, edited_by=EditedBy.AI).delete()
+
         all_points = list(Point.objects.filter(project=project).order_by("created_at"))
         score = calculate_completeness_score(all_points, project_type)
         project.completeness_score = score
         project.save(update_fields=["completeness_score", "updated_at"])
 
-    conflicts = detect_request_conflicts(raw_text=raw_text, project_type=project_type)
+    conflicts: list[str] = []
+    combined_lower = " ".join(p.text.lower() for p in all_points if p.label != PointLabel.MISSING)
+    short_deadline = re.search(r"\b(?:in\s+[1-3]\s+days?|[1-3]\s+days?|tomorrow|asap|urgent)\b", combined_lower)
+    heavy_scope = re.search(r"\b(?:online\s+store|e-?commerce|full\s+website|mobile\s+app|dashboard)\b", combined_lower)
+    if short_deadline and heavy_scope:
+        conflicts.append(
+            f"Deadline risk: '{short_deadline.group(0)}' clashes with heavy scope ('{heavy_scope.group(0)}')."
+        )
     return score, all_points, conflicts
