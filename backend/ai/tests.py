@@ -235,3 +235,177 @@ class AnalyzeRequestViewTests(APITestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class ProjectFitViewTests(APITestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        assert connection.vendor == "sqlite", (
+            f"Tests must run against local SQLite, not {connection.vendor}!"
+        )
+
+    def setUp(self):
+        self.user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="priya@example.com",
+            display_name="Priya Nair",
+        )
+        self.other_user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="other@example.com",
+            display_name="Other User",
+        )
+        self.project = Project.objects.create(
+            owner=self.user,
+            name="Cake Shop Logo",
+            client_name="Meera's Bakery",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+            completeness_score=60,
+        )
+        self.other_project = Project.objects.create(
+            owner=self.other_user,
+            name="Secret Project",
+            project_type=ProjectType.SOFTWARE,
+        )
+        self.url = reverse("project-fit", kwargs={"project_id": self.project.id})
+        self.fixed_today = __import__("datetime").date(2026, 12, 31)
+
+    def _create_profile(self, **kwargs):
+        from decimal import Decimal
+        from core.models import Profile
+
+        defaults = {
+            "user": self.user,
+            "skills": ["Logo design", "Brand identity"],
+            "services": ["Graphic design"],
+            "tools": ["Illustrator"],
+            "hourly_rate": Decimal("1200.00"),
+            "min_project_price": Decimal("5000.00"),
+            "currency": "INR",
+            "weekly_available_hours": 20,
+            "booked_dates": [],
+        }
+        defaults.update(kwargs)
+        return Profile.objects.create(**defaults)
+
+    def _add_confirmed_point(self, category, text, checklist_key=""):
+        return Point.objects.create(
+            project=self.project,
+            owner=self.project.owner,
+            category=category,
+            label=PointLabel.CONFIRMED,
+            text=text,
+            quote=text,
+            quote_verified=True,
+            checklist_key=checklist_key,
+        )
+
+    def test_good_fit_returns_accept(self):
+        self._create_profile()
+        self._add_confirmed_point(PointCategory.DELIVERABLE, "Logo for cake shop", "deliverable")
+        self._add_confirmed_point(PointCategory.BUDGET, "₹10,000", "budget")
+        self._add_confirmed_point(PointCategory.DEADLINE, "2027-01-20", "deadline")
+
+        self.client.force_authenticate(user=self.user)
+        with patch("ai.fit_services.timezone.localdate", return_value=self.fixed_today):
+            resp = self.client.post(self.url, {"estimated_hours": 6}, format="json")
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["skills"]["status"], "match")
+        self.assertEqual(resp.data["budget"]["status"], "ok")
+        self.assertEqual(resp.data["deadline"]["status"], "achievable")
+        self.assertEqual(resp.data["suggestion"], "accept")
+
+    def test_low_budget_returns_underpriced_and_ask_first(self):
+        self._create_profile()
+        self._add_confirmed_point(PointCategory.DELIVERABLE, "Logo for cake shop", "deliverable")
+        self._add_confirmed_point(PointCategory.BUDGET, "₹3,000", "budget")
+        self._add_confirmed_point(PointCategory.DEADLINE, "2027-01-20", "deadline")
+
+        self.client.force_authenticate(user=self.user)
+        with patch("ai.fit_services.timezone.localdate", return_value=self.fixed_today):
+            resp = self.client.post(self.url, {"estimated_hours": 6}, format="json")
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["budget"]["status"], "underpriced")
+        self.assertEqual(resp.data["budget"]["difference"], -4200.0)
+        self.assertEqual(resp.data["suggestion"], "ask_first")
+
+    def test_tight_deadline_returns_tight(self):
+        self._create_profile(weekly_available_hours=14)
+        self._add_confirmed_point(PointCategory.DELIVERABLE, "Logo for cake shop", "deliverable")
+        self._add_confirmed_point(PointCategory.BUDGET, "INR 10000", "budget")
+        self._add_confirmed_point(PointCategory.DEADLINE, "2027-01-05", "deadline")
+
+        self.client.force_authenticate(user=self.user)
+        with patch("ai.fit_services.timezone.localdate", return_value=self.fixed_today):
+            resp = self.client.post(self.url, {"estimated_hours": 10}, format="json")
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["deadline"]["status"], "tight")
+        self.assertEqual(resp.data["suggestion"], "ask_first")
+
+    def test_missing_skill_returns_gap_and_consider_declining(self):
+        self._create_profile(skills=["Python", "Django"], services=["Backend APIs"], tools=[])
+        self._add_confirmed_point(PointCategory.DELIVERABLE, "Logo for cake shop", "deliverable")
+        self._add_confirmed_point(PointCategory.BUDGET, "Rs 10000", "budget")
+        self._add_confirmed_point(PointCategory.DEADLINE, "2027-01-20", "deadline")
+
+        self.client.force_authenticate(user=self.user)
+        with patch("ai.fit_services.timezone.localdate", return_value=self.fixed_today):
+            resp = self.client.post(self.url, {"estimated_hours": 6}, format="json")
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["skills"]["status"], "gap")
+        self.assertEqual(resp.data["suggestion"], "consider_declining")
+
+    def test_no_profile_returns_cannot_assess_and_ask_first(self):
+        self._add_confirmed_point(PointCategory.DELIVERABLE, "Logo for cake shop", "deliverable")
+        self.client.force_authenticate(user=self.user)
+        with patch("ai.fit_services.timezone.localdate", return_value=self.fixed_today):
+            resp = self.client.post(self.url, {}, format="json")
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["skills"]["status"], "cannot_assess")
+        self.assertEqual(resp.data["budget"]["status"], "cannot_assess")
+        self.assertEqual(resp.data["deadline"]["status"], "cannot_assess")
+        self.assertEqual(resp.data["suggestion"], "ask_first")
+
+    def test_other_users_project_returns_404(self):
+        self.client.force_authenticate(user=self.user)
+        other_url = reverse("project-fit", kwargs={"project_id": self.other_project.id})
+        resp = self.client.post(other_url, {"estimated_hours": 6}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_a4_flyer_covered_by_graphic_design_and_min_price_without_hours(self):
+        self._create_profile(skills=[], services=["Graphic design"], tools=[], hourly_rate=None)
+        self._add_confirmed_point(PointCategory.DELIVERABLE, "A4 flyer", "deliverable")
+        self._add_confirmed_point(PointCategory.BUDGET, "Rs 2000", "budget")
+        self._add_confirmed_point(PointCategory.DEADLINE, "15 January", "deadline")
+
+        self.client.force_authenticate(user=self.user)
+        with patch("ai.fit_services.timezone.localdate", return_value=self.fixed_today):
+            resp = self.client.post(self.url, {}, format="json")
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["skills"]["status"], "match")
+        self.assertEqual(resp.data["budget"]["status"], "underpriced")
+        self.assertEqual(resp.data["budget"]["client_budget"], 2000.0)
+        self.assertEqual(resp.data["budget"]["expected_min"], 5000.0)
+        self.assertEqual(resp.data["deadline"]["due_date"], "2027-01-15")
+
+    def test_budget_range_and_vague_date_return_cannot_assess(self):
+        self._create_profile()
+        self._add_confirmed_point(PointCategory.DELIVERABLE, "Logo", "deliverable")
+        self._add_confirmed_point(PointCategory.BUDGET, "2000-3000 INR", "budget")
+        self._add_confirmed_point(PointCategory.DEADLINE, "soon", "deadline")
+
+        self.client.force_authenticate(user=self.user)
+        with patch("ai.fit_services.timezone.localdate", return_value=self.fixed_today):
+            resp = self.client.post(self.url, {"estimated_hours": 6}, format="json")
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["budget"]["status"], "cannot_assess")
+        self.assertEqual(resp.data["deadline"]["status"], "cannot_assess")
+        self.assertEqual(resp.data["suggestion"], "ask_first")

@@ -3,9 +3,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.models import ProjectType, Source
+from core.models import Profile, ProjectType, Source
 from core.permissions import get_owned_project_or_404, stub_response
 
+from .fit_services import compute_project_fit
 from .services import GeminiConfigError, GeminiServiceError, analyze_and_save_project
 
 
@@ -90,8 +91,31 @@ class ProjectFitView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Project fit report", "Om (backend/ai)")
+        project = get_owned_project_or_404(request.user, project_id)
+        data = request.data if isinstance(request.data, dict) else {}
+
+        estimated_hours = None
+        if "estimated_hours" in data and data["estimated_hours"] is not None:
+            try:
+                estimated_hours = float(data["estimated_hours"])
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "estimated_hours must be a positive number."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if estimated_hours <= 0:
+                return Response(
+                    {"detail": "estimated_hours must be greater than zero."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        profile = Profile.objects.filter(user=request.user).first()
+        report = compute_project_fit(
+            project=project,
+            profile=profile,
+            estimated_hours=estimated_hours,
+        )
+        return Response(report, status=status.HTTP_200_OK)
 
 
 class PromiseCheckView(APIView):
