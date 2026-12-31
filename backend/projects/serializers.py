@@ -98,3 +98,14 @@ class AssignProjectSerializer(serializers.Serializer):
                 "Explicit user confirmation (confirm: true) is required to move a chat to a project."
             )
         return value
+
+
+class DeleteProjectSerializer(serializers.Serializer):
+    confirm = serializers.BooleanField(default=False)
+
+    def validate_confirm(self, value: bool) -> bool:
+        if value is not True:
+            raise serializers.ValidationError(
+                "Explicit user confirmation (confirm: true) is required to delete a project."
+            )
+        return value
