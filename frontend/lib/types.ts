@@ -83,6 +83,25 @@ export interface AuthUser {
   avatar_url: string;
 }
 
+export interface ApiProject {
+  id: string;
+  name: string;
+  client_name: string;
+  project_type: ProjectType;
+  status: "draft" | "active" | "agreed" | "completed" | "archived";
+  completeness_score: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApiChat {
+  id: string;
+  project_id: string | null;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ProfileData {
   display_name: string;
   skills: string[];
