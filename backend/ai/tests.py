@@ -9,15 +9,18 @@ from rest_framework.test import APITestCase
 from core.models import (
     AppUser,
     Brief,
+    Change,
     EditedBy,
     Point,
     PointCategory,
     PointLabel,
     Project,
+    ProjectTask,
     ProjectType,
     Question,
     QuestionStatus,
     Source,
+    TaskStatus,
 )
 
 from .schemas import AnalysisResult, ExtractedPoint, PromiseCheckResult, PromiseFlag
@@ -569,6 +572,187 @@ class PromiseCheckViewTests(APITestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
 
+
+class StatusDraftViewTests(APITestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        assert connection.vendor == "sqlite", (
+            f"Tests must run against local SQLite, not {connection.vendor}!"
+        )
+
+    def setUp(self):
+        self.user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="priya@example.com",
+            display_name="Priya Nair",
+        )
+        self.other_user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="other@example.com",
+            display_name="Other User",
+        )
+        self.project = Project.objects.create(
+            owner=self.user,
+            name="Cake Shop Logo",
+            client_name="Meera",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+        self.other_project = Project.objects.create(
+            owner=self.other_user,
+            name="Other Project",
+            project_type=ProjectType.SOFTWARE,
+        )
+        self.url = reverse("project-status-draft", kwargs={"project_id": self.project.id})
+        self.client.force_authenticate(user=self.user)
+
+    def test_unauthenticated_returns_401(self):
+        self.client.force_authenticate(user=None)
+        resp = self.client.post(self.url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_other_users_project_returns_404(self):
+        other_url = reverse("project-status-draft", kwargs={"project_id": self.other_project.id})
+        resp = self.client.post(other_url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_tasks_separated_into_done_and_pending_with_distinct_wording(self):
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Initial logo concept",
+            status=TaskStatus.DONE,
+        )
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Vector cleanup",
+            status=TaskStatus.IN_PROGRESS,
+        )
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Final colour approval",
+            status=TaskStatus.WAITING_FOR_CLIENT,
+        )
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Social media kit",
+            status=TaskStatus.NOT_STARTED,
+        )
+
+        resp = self.client.post(self.url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["done"], ["Initial logo concept"])
+        self.assertEqual(
+            data["pending"],
+            ["Vector cleanup", "Final colour approval", "Social media kit"],
+        )
+        msg = data["draft_message"]
+        self.assertIn("Hi Meera,", msg)
+        self.assertIn("Completed: Initial logo concept.", msg)
+        self.assertIn("Currently working on: Vector cleanup.", msg)
+        self.assertIn("Waiting for your input on: Final colour approval.", msg)
+        self.assertIn("Not started yet: Social media kit.", msg)
+
+    def test_not_started_task_is_never_described_as_in_progress(self):
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Packaging design",
+            status=TaskStatus.NOT_STARTED,
+        )
+
+        for tone in ("friendly", "formal", "concise"):
+            resp = self.client.post(self.url, {"tone": tone}, format="json")
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+            msg = resp.json()["draft_message"].lower()
+            self.assertIn("packaging design", msg)
+            self.assertNotIn("in progress", msg)
+            self.assertNotIn("working on", msg)
+            self.assertIn("not started", msg.replace("not yet started", "not started"))
+
+    def test_draft_brief_is_ignored_in_fallback(self):
+        Brief.objects.create(
+            owner=self.user,
+            project=self.project,
+            version=1,
+            is_agreed=False,
+            content={
+                "tasks": [
+                    {"title": "Draft-only task", "status": "done"},
+                ]
+            },
+        )
+
+        resp = self.client.post(self.url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["done"], [])
+        self.assertEqual(data["pending"], [])
+        self.assertNotIn("Draft-only task", data["draft_message"])
+        self.assertIn("no progress update to share yet", data["draft_message"].lower())
+
+    def test_agreed_brief_fallback_treats_missing_status_as_not_started(self):
+        Brief.objects.create(
+            owner=self.user,
+            project=self.project,
+            version=1,
+            is_agreed=True,
+            content={
+                "tasks": [
+                    {"title": "Logo sketch", "status": "done"},
+                    {"title": "Export PNG"},
+                    "Brand guidelines",
+                ]
+            },
+        )
+
+        resp = self.client.post(self.url, {}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["done"], ["Logo sketch"])
+        self.assertEqual(data["pending"], ["Export PNG", "Brand guidelines"])
+        self.assertIn("Not started yet: Export PNG, Brand guidelines.", data["draft_message"])
+
+    def test_ignores_pending_changes_and_open_questions(self):
+        Question.objects.create(
+            owner=self.user,
+            project=self.project,
+            text="What is your budget?",
+            status=QuestionStatus.OPEN,
+        )
+        Change.objects.create(
+            owner=self.user,
+            project=self.project,
+            summary="Add menu card",
+        )
+
+        resp = self.client.post(self.url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["done"], [])
+        self.assertEqual(data["pending"], [])
+        self.assertIn("no progress update to share yet", data["draft_message"].lower())
+
+    def test_invalid_tone_returns_400(self):
+        resp = self.client.post(self.url, {"tone": "sarcastic"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_works_without_gemini_key(self):
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Initial logo concept",
+            status=TaskStatus.DONE,
+        )
+        with self.settings(GEMINI_API_KEY=""):
+            resp = self.client.post(self.url, {"tone": "concise"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.json()["done"], ["Initial logo concept"])
+
     def test_other_users_project_returns_404(self):
         self.client.force_authenticate(user=self.user)
         other_url = reverse("project-fit", kwargs={"project_id": self.other_project.id})
@@ -791,3 +975,184 @@ class PromiseCheckViewTests(APITestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+class StatusDraftViewTests(APITestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        assert connection.vendor == "sqlite", (
+            f"Tests must run against local SQLite, not {connection.vendor}!"
+        )
+
+    def setUp(self):
+        self.user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="priya@example.com",
+            display_name="Priya Nair",
+        )
+        self.other_user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="other@example.com",
+            display_name="Other User",
+        )
+        self.project = Project.objects.create(
+            owner=self.user,
+            name="Cake Shop Logo",
+            client_name="Meera",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+        self.other_project = Project.objects.create(
+            owner=self.other_user,
+            name="Other Project",
+            project_type=ProjectType.SOFTWARE,
+        )
+        self.url = reverse("project-status-draft", kwargs={"project_id": self.project.id})
+        self.client.force_authenticate(user=self.user)
+
+    def test_unauthenticated_returns_401(self):
+        self.client.force_authenticate(user=None)
+        resp = self.client.post(self.url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_other_users_project_returns_404(self):
+        other_url = reverse("project-status-draft", kwargs={"project_id": self.other_project.id})
+        resp = self.client.post(other_url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_tasks_separated_into_done_and_pending_with_distinct_wording(self):
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Initial logo concept",
+            status=TaskStatus.DONE,
+        )
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Vector cleanup",
+            status=TaskStatus.IN_PROGRESS,
+        )
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Final colour approval",
+            status=TaskStatus.WAITING_FOR_CLIENT,
+        )
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Social media kit",
+            status=TaskStatus.NOT_STARTED,
+        )
+
+        resp = self.client.post(self.url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["done"], ["Initial logo concept"])
+        self.assertEqual(
+            data["pending"],
+            ["Vector cleanup", "Final colour approval", "Social media kit"],
+        )
+        msg = data["draft_message"]
+        self.assertIn("Hi Meera,", msg)
+        self.assertIn("Completed: Initial logo concept.", msg)
+        self.assertIn("Currently working on: Vector cleanup.", msg)
+        self.assertIn("Waiting for your input on: Final colour approval.", msg)
+        self.assertIn("Not started yet: Social media kit.", msg)
+
+    def test_not_started_task_is_never_described_as_in_progress(self):
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Packaging design",
+            status=TaskStatus.NOT_STARTED,
+        )
+
+        for tone in ("friendly", "formal", "concise"):
+            resp = self.client.post(self.url, {"tone": tone}, format="json")
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+            msg = resp.json()["draft_message"].lower()
+            self.assertIn("packaging design", msg)
+            self.assertNotIn("in progress", msg)
+            self.assertNotIn("working on", msg)
+            self.assertIn("not started", msg.replace("not yet started", "not started"))
+
+    def test_draft_brief_is_ignored_in_fallback(self):
+        Brief.objects.create(
+            owner=self.user,
+            project=self.project,
+            version=1,
+            is_agreed=False,
+            content={
+                "tasks": [
+                    {"title": "Draft-only task", "status": "done"},
+                ]
+            },
+        )
+
+        resp = self.client.post(self.url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["done"], [])
+        self.assertEqual(data["pending"], [])
+        self.assertNotIn("Draft-only task", data["draft_message"])
+        self.assertIn("no progress update to share yet", data["draft_message"].lower())
+
+    def test_agreed_brief_fallback_treats_missing_status_as_not_started(self):
+        Brief.objects.create(
+            owner=self.user,
+            project=self.project,
+            version=1,
+            is_agreed=True,
+            content={
+                "tasks": [
+                    {"title": "Logo sketch", "status": "done"},
+                    {"title": "Export PNG"},
+                    "Brand guidelines",
+                ]
+            },
+        )
+
+        resp = self.client.post(self.url, {}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["done"], ["Logo sketch"])
+        self.assertEqual(data["pending"], ["Export PNG", "Brand guidelines"])
+        self.assertIn("Not started yet: Export PNG, Brand guidelines.", data["draft_message"])
+
+    def test_ignores_pending_changes_and_open_questions(self):
+        Question.objects.create(
+            owner=self.user,
+            project=self.project,
+            text="What is your budget?",
+            status=QuestionStatus.OPEN,
+        )
+        Change.objects.create(
+            owner=self.user,
+            project=self.project,
+            summary="Add menu card",
+        )
+
+        resp = self.client.post(self.url, {"tone": "friendly"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["done"], [])
+        self.assertEqual(data["pending"], [])
+        self.assertIn("no progress update to share yet", data["draft_message"].lower())
+
+    def test_invalid_tone_returns_400(self):
+        resp = self.client.post(self.url, {"tone": "sarcastic"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_works_without_gemini_key(self):
+        ProjectTask.objects.create(
+            owner=self.user,
+            project=self.project,
+            title="Initial logo concept",
+            status=TaskStatus.DONE,
+        )
+        with self.settings(GEMINI_API_KEY=""):
+            resp = self.client.post(self.url, {"tone": "concise"}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.json()["done"], ["Initial logo concept"])
