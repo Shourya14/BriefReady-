@@ -9,9 +9,22 @@ from .models import (
     Point,
     Profile,
     Project,
+    ProjectTask,
     Question,
     Source,
 )
 
-for model in (AppUser, Profile, Project, Chat, Message, Source, Point, Question, Brief, Change):
+for model in (
+    AppUser,
+    Profile,
+    Project,
+    ProjectTask,
+    Chat,
+    Message,
+    Source,
+    Point,
+    Question,
+    Brief,
+    Change,
+):
     admin.site.register(model)

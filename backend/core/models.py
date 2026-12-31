@@ -89,6 +89,13 @@ class ApprovalStatus(models.TextChoices):
     REJECTED = "rejected", "Rejected"
 
 
+class TaskStatus(models.TextChoices):
+    NOT_STARTED = "not_started", "Not started"
+    IN_PROGRESS = "in_progress", "In progress"
+    WAITING_FOR_CLIENT = "waiting_for_client", "Waiting for client"
+    DONE = "done", "Done"
+
+
 class AppUser(models.Model):
     """App user synced from Supabase Auth (table: users).
 
@@ -525,3 +532,47 @@ class Change(models.Model):
 
     def __str__(self) -> str:
         return f"[{self.change_type}] {self.summary[:40]}"
+
+
+class ProjectTask(models.Model):
+    """Deliverable/task progress for the Status tab (table: project_tasks)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(
+        AppUser,
+        on_delete=models.CASCADE,
+        related_name="tasks",
+    )
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name="tasks",
+    )
+    brief = models.ForeignKey(
+        Brief,
+        on_delete=models.SET_NULL,
+        related_name="tasks",
+        null=True,
+        blank=True,
+    )
+    title = models.CharField(max_length=255)
+    status = models.CharField(
+        max_length=24,
+        choices=TaskStatus.choices,
+        default=TaskStatus.NOT_STARTED,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "project_tasks"
+        ordering = ["created_at"]
+
+    def clean(self) -> None:
+        if self.project.owner_id != self.owner_id:
+            raise ValidationError("Task owner must match project owner.")
+        if self.brief_id and self.brief.project_id != self.project_id:
+            raise ValidationError("Task brief must belong to the same project.")
+
+    def __str__(self) -> str:
+        return f"[{self.status}] {self.title}"

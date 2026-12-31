@@ -447,14 +447,40 @@ Reply `200 OK`:
 ```
 
 ### `POST /projects/{project_id}/changes/`
-Request: `{ "base_brief_id": "br-001", "raw_text": "Can you also do a menu card?" }`.
-Reply `201 Created`: detected change list / record.
+Request (provide `raw_text`, `source_id`, or both; `base_brief_id` is optional and defaults to the latest agreed brief):
+```json
+{ "base_brief_id": "br-001", "raw_text": "Can you also do a menu card?" }
+```
+Reply `201 Created`:
+```json
+{
+  "changes": [
+    {
+      "id": "chg-001",
+      "project_id": "proj-001",
+      "base_brief_id": "br-001",
+      "source_id": "src-002",
+      "change_type": "added",
+      "summary": "[Placeholder - not AI] Can you also do a menu card?",
+      "quote": "Can you also do a menu card?",
+      "estimated_hours": null,
+      "estimated_charge": null,
+      "approval_status": "pending",
+      "resulting_brief_id": null
+    }
+  ],
+  "is_placeholder": true,
+  "placeholder_notice": "Placeholder comparison used (not AI). Review and edit before approving."
+}
+```
 
 ### `PATCH /projects/{project_id}/changes/{change_id}/`
 Request: `{ "estimated_hours": "4.00", "estimated_charge": "4800.00" }`.
-Reply `200 OK`: updated change object.
+Reply `200 OK`: updated change object (`400` if already `approved`).
 
 ### `POST /projects/{project_id}/changes/{change_id}/approve/`
+Request (optional `updated_content` is required when a `removed` or `changed` item cannot be matched safely; `conflict` changes return `400` until resolved):
+`{}` or `{ "updated_content": { ... } }`.
 Reply `200 OK`: `{ "change": { ... }, "new_brief_version": 2 }`.
 
 ### `GET /projects/{project_id}/status/`
@@ -470,7 +496,9 @@ Reply `200 OK`:
 ```
 
 ### `PATCH /projects/{project_id}/status/`
-Request: `{ "task_id": "t-001", "status": "done" }`. Reply `200 OK`.
+Request (update an existing task with `task_id`, or create a new task with `title`):
+`{ "task_id": "t-001", "status": "done" }` or `{ "title": "Logo concept", "status": "in_progress" }`.
+Reply `200 OK`: `{ "project_id": "proj-001", "task": { ... }, "tasks": [ ... ] }`.
 
 ---
 
