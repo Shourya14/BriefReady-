@@ -14,11 +14,15 @@ const PRIORITY_LABEL = {
   style: "Style",
 };
 
+interface QuestionsPaneProps {
+  projectId: string | undefined;
+}
+
 /**
  * Placeholder component — Owner: Shravani (frontend/screens/).
  * Uses sample data from API.md until wired to GET /projects/{id}/questions/.
  */
-export default function QuestionsPane() {
+export default function QuestionsPane({ projectId: _projectId }: QuestionsPaneProps) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">

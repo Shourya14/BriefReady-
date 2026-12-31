@@ -373,7 +373,7 @@ export default function AppShell() {
           />
         );
       case "questions":
-        return <QuestionsPane />;
+        return <QuestionsPane projectId={panelProjectId} />;
       case "fit":
         return (
           <FitPane
@@ -383,7 +383,7 @@ export default function AppShell() {
           />
         );
       case "brief":
-        return <BriefPane />;
+        return <BriefPane projectId={panelProjectId} />;
       case "changes":
         return <ChangesPane />;
       case "status":
@@ -863,6 +863,7 @@ export default function AppShell() {
                 </div>
               ) : (
                 <ChatPanel
+                  projectId={activeProjectId}
                   projectType={projectType}
                   onProjectTypeChange={setProjectType}
                   onActionSelect={(tab) => {

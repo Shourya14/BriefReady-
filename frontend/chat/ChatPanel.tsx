@@ -31,7 +31,7 @@ type UploadState =
   | { status: "error"; message: string };
 
 interface ChatPanelProps {
-  projectId?: string;
+  projectId: string | null;
   projectType: ProjectType;
   onProjectTypeChange: (value: ProjectType) => void;
   onActionSelect: (tab: TabKey) => void;
@@ -42,7 +42,7 @@ interface ChatPanelProps {
  * Uses sample data from API.md until wired to chat/AI endpoints.
  */
 export default function ChatPanel({
-  projectId,
+  projectId: _projectId,
   projectType,
   onProjectTypeChange,
   onActionSelect,
