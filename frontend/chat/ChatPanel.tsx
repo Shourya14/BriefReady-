@@ -6,6 +6,7 @@ import { ACTION_MENU, PROJECT_TYPES, SAMPLE_MESSAGES } from "@/lib/sampleData";
 import type { ActionKey, ProjectType, TabKey } from "@/lib/types";
 
 interface ChatPanelProps {
+  projectId: string | null;
   projectType: ProjectType;
   onProjectTypeChange: (value: ProjectType) => void;
   onActionSelect: (tab: TabKey) => void;
@@ -16,6 +17,7 @@ interface ChatPanelProps {
  * Uses sample data from API.md until wired to chat/AI endpoints.
  */
 export default function ChatPanel({
+  projectId: _projectId,
   projectType,
   onProjectTypeChange,
   onActionSelect,

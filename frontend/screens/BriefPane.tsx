@@ -2,11 +2,15 @@
 
 import { SAMPLE_BRIEF } from "@/lib/sampleData";
 
+interface BriefPaneProps {
+  projectId: string | undefined;
+}
+
 /**
  * Placeholder component — Owner: Shravani (frontend/screens/).
  * Uses sample data from API.md until wired to GET /projects/{id}/briefs/.
  */
-export default function BriefPane() {
+export default function BriefPane({ projectId: _projectId }: BriefPaneProps) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
