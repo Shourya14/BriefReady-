@@ -1,4 +1,5 @@
 import { createClient } from "./supabase/client";
+import type { ApiChat, ApiProject, ProjectType } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api/v1";
 
@@ -36,5 +37,49 @@ export async function apiFetch<T>(
     throw new Error(body.detail ?? `Request failed (${res.status})`);
   }
 
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
   return res.json() as Promise<T>;
+}
+
+export function listProjects(): Promise<ApiProject[]> {
+  return apiFetch<ApiProject[]>("/projects/");
+}
+
+export function createProject(payload: {
+  name: string;
+  client_name: string;
+  project_type: ProjectType;
+}): Promise<ApiProject> {
+  return apiFetch<ApiProject>("/projects/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listProjectChats(projectId: string): Promise<ApiChat[]> {
+  return apiFetch<ApiChat[]>(`/projects/${projectId}/chats/`);
+}
+
+export function createProjectChat(
+  projectId: string,
+  title = "New chat"
+): Promise<ApiChat> {
+  return apiFetch<ApiChat>(`/projects/${projectId}/chats/`, {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
+}
+
+export function listUnassignedChats(): Promise<ApiChat[]> {
+  return apiFetch<ApiChat[]>("/chats/");
+}
+
+export function createUnassignedChat(title = "New chat"): Promise<ApiChat> {
+  return apiFetch<ApiChat>("/chats/", {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
 }
