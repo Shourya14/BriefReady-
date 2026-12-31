@@ -505,14 +505,16 @@ Reply `200 OK`: `{ "project_id": "proj-001", "task": { ... }, "tasks": [ ... ] }
 ## 7. Files (Owner: Shridhar · `backend/files/`)
 
 ### `POST /projects/{project_id}/files/pdf/`
-`multipart/form-data` with field `file` (PDF with selectable text).
+`multipart/form-data` with field `file` (`.pdf` with selectable text or `.txt`, max 10 MB, max 50 PDF pages).
 Reply `201 Created`:
 ```json
 {
   "source_id": "src-003",
   "file_name": "client-brief.pdf",
+  "source_type": "pdf",
   "extracted_text": "...",
-  "has_readable_text": true
+  "has_readable_text": true,
+  "received_at": "2026-12-31T13:00:00Z"
 }
 ```
 Scanned PDF reply `400 Bad Request`:
@@ -522,6 +524,7 @@ Scanned PDF reply `400 Bad Request`:
   "has_readable_text": false
 }
 ```
+Empty, damaged, password-protected, oversized (>10 MB), >50-page, or unsupported file types also return `400 Bad Request` with `"detail"`.
 
 ### `GET /projects/{project_id}/questions/export-pdf/`
 Reply `200 OK`: `application/pdf` attachment (`Content-Disposition: attachment; filename="briefready-questions.pdf"`).
