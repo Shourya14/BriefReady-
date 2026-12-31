@@ -4,6 +4,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ai.change_services import compare_message_with_agreed_brief
+from ai.services import GeminiConfigError, GeminiServiceError
 from core.brief_versions import create_brief_version
 from core.models import ApprovalStatus, Brief, Change, Project, ProjectTask, Source, SourceType
 from core.permissions import (
@@ -25,7 +27,6 @@ from .serializers import (
 from .services import (
     ChangeApprovalError,
     apply_approved_change_to_content,
-    compare_message_with_agreed_brief_placeholder,
 )
 
 
@@ -80,19 +81,49 @@ class ChangeListCreateView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         else:
+            source = None
             text_to_compare = data["raw_text"]
-            source = Source.objects.create(
-                owner=request.user,
-                project=project,
-                source_type=SourceType.PASTE,
-                title="Change request message",
-                raw_text=text_to_compare,
+
+        # Call Gemini outside any DB transaction/lock; save nothing if it fails.
+        try:
+            detected = compare_message_with_agreed_brief(
+                text_to_compare,
+                base_brief.content or {},
+            )
+        except GeminiConfigError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except GeminiServiceError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
+        # Defense-in-depth: verify every quote is an exact substring of text_to_compare.
+        verified_items = []
+        for item in detected:
+            quote = (item.get("quote") or "").strip()
+            summary = (item.get("summary") or "").strip()
+            if not quote or quote not in text_to_compare or not summary:
+                return Response(
+                    {"detail": "AI change comparison returned an unverified quote."},
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
+            verified_items.append(
+                {
+                    "change_type": item["change_type"],
+                    "summary": summary,
+                    "quote": quote,
+                }
             )
 
-        detected = compare_message_with_agreed_brief_placeholder(text_to_compare, base_brief)
         created_changes = []
         with transaction.atomic():
-            for item in detected:
+            if source is None:
+                source = Source.objects.create(
+                    owner=request.user,
+                    project=project,
+                    source_type=SourceType.PASTE,
+                    title="Change request message",
+                    raw_text=text_to_compare,
+                )
+            for item in verified_items:
                 created_changes.append(
                     Change.objects.create(
                         owner=request.user,
@@ -105,13 +136,20 @@ class ChangeListCreateView(APIView):
                     )
                 )
 
+        if not created_changes:
+            return Response(
+                {
+                    "changes": [],
+                    "is_placeholder": False,
+                    "detail": "No changes found compared with the agreed brief.",
+                },
+                status=status.HTTP_200_OK,
+            )
+
         return Response(
             {
                 "changes": ChangeSerializer(created_changes, many=True).data,
-                "is_placeholder": True,
-                "placeholder_notice": (
-                    "Placeholder comparison used (not AI). Review and edit before approving."
-                ),
+                "is_placeholder": False,
             },
             status=status.HTTP_201_CREATED,
         )

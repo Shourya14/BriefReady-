@@ -466,7 +466,7 @@ Reply `201 Created`:
       "base_brief_id": "br-001",
       "source_id": "src-002",
       "change_type": "added",
-      "summary": "[Placeholder - not AI] Can you also do a menu card?",
+      "summary": "Client requested a menu card in addition to the logo.",
       "quote": "Can you also do a menu card?",
       "estimated_hours": null,
       "estimated_charge": null,
@@ -474,10 +474,11 @@ Reply `201 Created`:
       "resulting_brief_id": null
     }
   ],
-  "is_placeholder": true,
-  "placeholder_notice": "Placeholder comparison used (not AI). Review and edit before approving."
+  "is_placeholder": false
 }
 ```
+If no changes are found, returns `200 OK` with `{"changes": [], "is_placeholder": false, "detail": "No changes found compared with the agreed brief."}`.
+Returns `503` if `GEMINI_API_KEY` is missing, or `502` if Gemini fails or returns unverified quotes.
 
 ### `PATCH /projects/{project_id}/changes/{change_id}/`
 Request: `{ "estimated_hours": "4.00", "estimated_charge": "4800.00" }`.

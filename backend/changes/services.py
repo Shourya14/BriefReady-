@@ -1,67 +1,13 @@
-"""Change detection placeholder and brief-version update helpers (Owner: Shridhar).
-
-NOTE: `compare_message_with_agreed_brief_placeholder` is a deterministic
-PLACEHOLDER until Om's AI comparison in `backend/ai/` is connected.
-"""
+"""Brief-version update helpers for approved changes (Owner: Shridhar)."""
 
 from copy import deepcopy
 from decimal import Decimal
-import re
 
-from core.models import Brief, Change, ChangeType
+from core.models import Change, ChangeType
 
 
 class ChangeApprovalError(Exception):
     """Raised when a change cannot be approved safely without user action."""
-
-
-def _verify_quote_in_text(quote: str, source_text: str) -> str:
-    """Ensure the returned quote is an exact substring of `source_text`."""
-    cleaned = quote.strip()
-    if cleaned and cleaned in source_text:
-        return cleaned
-    return source_text.strip()
-
-
-def compare_message_with_agreed_brief_placeholder(
-    raw_text: str,
-    agreed_brief: Brief,
-) -> list[dict]:
-    """PLACEHOLDER for Om's AI comparison (`backend/ai/`).
-
-    Compares `raw_text` against `agreed_brief` using simple keyword rules and
-    returns changes labeled `added`, `changed`, `removed`, or `conflict`, each
-    with an exact quote from `raw_text`.
-    """
-    text = raw_text.strip()
-    if not text:
-        return []
-
-    clauses = [c.strip() for c in re.split(r"(?<=[.!?])\s+|\n+", text) if c.strip()]
-    if not clauses:
-        clauses = [text]
-
-    results = []
-    for clause in clauses:
-        lower = clause.lower()
-        if any(kw in lower for kw in ("conflict", "impossible", "by tomorrow", "urgent")):
-            change_type = ChangeType.CONFLICT
-        elif any(kw in lower for kw in ("remove", "drop", "cancel", "no longer need", "skip", "without")):
-            change_type = ChangeType.REMOVED
-        elif any(kw in lower for kw in ("change", "replace", "switch", "update", "instead", "move deadline")):
-            change_type = ChangeType.CHANGED
-        else:
-            change_type = ChangeType.ADDED
-
-        quote = _verify_quote_in_text(clause, raw_text)
-        results.append(
-            {
-                "change_type": change_type,
-                "summary": f"[Placeholder - not AI] {clause}",
-                "quote": quote,
-            }
-        )
-    return results
 
 
 def _find_matching_indices(items: list, change: Change) -> list[tuple[int, str]]:
