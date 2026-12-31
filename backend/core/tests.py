@@ -115,17 +115,12 @@ class CoreSkeletonTests(TestCase):
             self.client.post(f"/api/v1/chats/{self.chat_a.id}/assign-project/").status_code, 404
         )
 
-    def test_owner_hits_chat_stubs_with_501(self):
+    def test_owner_hits_live_chats_and_suggest_stub(self):
         self.client.force_authenticate(user=self.user_a)
-        self.assertEqual(self.client.get("/api/v1/chats/").status_code, 501)
-        self.assertEqual(self.client.post("/api/v1/chats/").status_code, 501)
-        self.assertEqual(self.client.get(f"/api/v1/chats/{self.chat_a.id}/messages/").status_code, 501)
-        self.assertEqual(self.client.post(f"/api/v1/chats/{self.chat_a.id}/messages/").status_code, 501)
+        self.assertEqual(self.client.get("/api/v1/chats/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/v1/chats/{self.chat_a.id}/messages/").status_code, 200)
         self.assertEqual(
             self.client.post(f"/api/v1/chats/{self.chat_a.id}/suggest-project/").status_code, 501
-        )
-        self.assertEqual(
-            self.client.post(f"/api/v1/chats/{self.chat_a.id}/assign-project/").status_code, 501
         )
 
     def test_cross_project_source_link_is_rejected(self):
