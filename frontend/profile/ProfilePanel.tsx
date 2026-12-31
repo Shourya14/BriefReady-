@@ -23,8 +23,13 @@ import {
 } from "./localStorage";
 import { parseProfileTextSample } from "./parseProfileText";
 import {
+  mergeOfflineWithServer,
+  resolveProfileLoadState,
+  type ProfileViewMode,
+} from "./profileState";
+import {
   CURRENCY_OPTIONS,
-  EMPTY_PROFILE_EXTENDED,
+  EMPTY_FULL_PROFILE,
   LANGUAGE_FLUENCY_OPTIONS,
   SAMPLE_FULL_PROFILE,
   SAMPLE_PASTED_PROFILE_TEXT,
@@ -443,8 +448,17 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
   const [form, setForm] = useState<ProfileFormState>(() =>
     toFormState(SAMPLE_FULL_PROFILE)
   );
+  const [viewMode, setViewMode] = useState<ProfileViewMode>("sample_readonly");
+  const [canSendPut, setCanSendPut] = useState(false);
+  const [offlineConflictProfile, setOfflineConflictProfile] =
+    useState<FullProfileData | null>(null);
+  const [serverSnapshot, setServerSnapshot] = useState<FullProfileData | null>(
+    null
+  );
+  const [isDirty, setIsDirty] = useState(false);
+  const [showRetryWarning, setShowRetryWarning] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [isBackendConnected, setIsBackendConnected] = useState(false);
   const [hasBrowserCopy, setHasBrowserCopy] = useState(false);
   const [loadNotice, setLoadNotice] = useState<string>("");
 
@@ -512,7 +526,11 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
       setParseResult(null);
       setAppliedNotice("");
       // Immediately clear previous user's in-memory data before loading the new scope.
-      setForm(toFormState({ ...SAMPLE_FULL_PROFILE, ...EMPTY_PROFILE_EXTENDED }));
+      setForm(toFormState(EMPTY_FULL_PROFILE));
+      setOfflineConflictProfile(null);
+      setServerSnapshot(null);
+      setIsDirty(false);
+      setShowRetryWarning(false);
 
       // Strictly scoped lookup: signed-in user reads only `user:<id>`; signed-out reads only `signed_out`.
       const local = loadLocalProfile(activeUserId);
@@ -520,18 +538,13 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
       try {
         const data = await apiFetch<ProfileApiData>("/profiles/me/");
         if (!cancelled) {
-          const extended = local?.extended ?? EMPTY_PROFILE_EXTENDED;
-          const merged: FullProfileData = {
-            ...data,
-            ...extended,
-            skill_items: mergeSkillItemsFromStrings(
-              data.skills ?? [],
-              extended.skill_items ?? []
-            ),
-          };
-          setForm(toFormState(merged));
-          setIsBackendConnected(true);
-          setHasBrowserCopy(Boolean(local));
+          const resolved = resolveProfileLoadState(data, local);
+          setForm(toFormState(resolved.profile));
+          setServerSnapshot(resolved.profile);
+          setViewMode(resolved.mode);
+          setCanSendPut(resolved.canSendPut);
+          setHasBrowserCopy(resolved.hasBrowserCopy);
+          setOfflineConflictProfile(resolved.offlineConflictProfile);
           setLoadNotice(
             activeUserId
               ? "Core profile fields loaded from your account. New fields (headline, packages, schedule, etc.) are saved in this browser for your account only until Shridhar adds database columns."
@@ -540,24 +553,22 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
         }
       } catch (err) {
         if (!cancelled) {
-          setIsBackendConnected(false);
-          if (local?.full) {
-            setForm(toFormState(local.full));
-            setHasBrowserCopy(true);
+          const resolved = resolveProfileLoadState(null, local);
+          setForm(toFormState(resolved.profile));
+          setServerSnapshot(resolved.profile);
+          setViewMode(resolved.mode);
+          setCanSendPut(false);
+          setHasBrowserCopy(resolved.hasBrowserCopy);
+          setOfflineConflictProfile(null);
+          const reason =
+            err instanceof Error ? err.message : "Backend is unavailable.";
+          if (resolved.mode === "local_only") {
             setLoadNotice(
-              activeUserId
-                ? "Loaded your saved browser copy for this account (Saved in this browser only). Backend is unavailable right now."
-                : "Loaded the signed-out browser copy (Saved in this browser only). Sign in with the backend running to save core fields to your account."
+              `Loaded your saved browser copy (${reason}). Server saving is paused until a reload succeeds.`
             );
           } else {
-            setForm(toFormState(SAMPLE_FULL_PROFILE));
-            setHasBrowserCopy(false);
-            const reason =
-              err instanceof Error ? err.message : "Backend is unavailable.";
             setLoadNotice(
-              activeUserId
-                ? `Showing sample data for this account (${reason}). Edits stay in this browser for this account only.`
-                : `Showing sample data (${reason}). Edits you save while signed out are stored under a separate signed-out browser copy and are never copied into an account.`
+              `Showing read-only Sample preview (${reason}). Sample values are never saved. Click "Start blank" to enter your own details, or Retry.`
             );
           }
         }
@@ -570,13 +581,14 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [activeUserId]);
+  }, [activeUserId, reloadTick]);
 
   function updateField<K extends keyof ProfileFormState>(
     key: K,
     value: ProfileFormState[K]
   ) {
     setForm((prev) => ({ ...prev, [key]: value }));
+    setIsDirty(true);
     setSaveSuccess("");
     setSaveBrowserNote("");
     setSaveError("");
@@ -697,6 +709,13 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
     setSaveBrowserNote("");
     setSaveError("");
 
+    if (viewMode === "sample_readonly") {
+      setSaveError(
+        'Sample preview cannot be saved. Click "Start blank" to enter your own profile.'
+      );
+      return;
+    }
+
     const { valid, errors } = validateForm();
     if (!valid) {
       setFieldErrors(errors);
@@ -711,6 +730,27 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
       ...extendedPayload,
     };
 
+    // Never send PUT if GET failed — only save in this browser until reload succeeds.
+    if (!canSendPut) {
+      const localOk = saveLocalProfile(
+        fullPayload,
+        extendedPayload,
+        true,
+        activeUserId
+      );
+      setHasBrowserCopy(localOk);
+      setIsDirty(false);
+      setViewMode("local_only");
+      if (localOk) {
+        setSaveBrowserNote(
+          "Saved in this browser only. Server sync is paused until a reload succeeds."
+        );
+      } else {
+        setSaveError("Could not save to browser storage.");
+      }
+      return;
+    }
+
     setSaving(true);
     try {
       const updated = await apiFetch<ProfileApiData>("/profiles/me/", {
@@ -722,7 +762,6 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
         ...extendedPayload,
       };
       setForm(toFormState(merged));
-      setIsBackendConnected(true);
       const localOk = saveLocalProfile(
         merged,
         extendedPayload,
@@ -730,6 +769,8 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
         activeUserId
       );
       setHasBrowserCopy(localOk);
+      setOfflineConflictProfile(null);
+      setIsDirty(false);
       setSaveSuccess("Core profile fields saved to your account.");
       setSaveBrowserNote(
         localOk
@@ -739,7 +780,6 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
           : "Could not save extended fields to browser storage."
       );
     } catch (err) {
-      setIsBackendConnected(false);
       const localOk = saveLocalProfile(
         fullPayload,
         extendedPayload,
@@ -751,9 +791,7 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
         err instanceof Error ? err.message : "Could not reach the backend.";
       if (localOk) {
         setSaveBrowserNote(
-          activeUserId
-            ? `Saved in this browser only for this account (${reason}). Not saved to the server.`
-            : `Saved in this browser only under the signed-out copy (${reason}). It will not be copied into any signed-in account.`
+          `Saved in this browser only (${reason}). Not saved to the server.`
         );
       } else {
         setSaveError(`Not saved — ${reason} Browser storage is also unavailable.`);
@@ -766,13 +804,15 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
   function handleClearBrowserCopy() {
     clearLocalProfile(activeUserId);
     setHasBrowserCopy(false);
+    setOfflineConflictProfile(null);
     setSaveSuccess("");
     setSaveBrowserNote(
       activeUserId
         ? "Cleared the browser copy for this account only."
         : "Cleared the signed-out browser copy."
     );
-    if (!isBackendConnected) {
+    if (!canSendPut) {
+      setViewMode("sample_readonly");
       setForm(toFormState(SAMPLE_FULL_PROFILE));
     }
   }
@@ -956,6 +996,7 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
       return next;
     });
 
+    setIsDirty(true);
     setSaveSuccess("");
     setAppliedNotice(
       `Applied ${keys.length} field${keys.length === 1 ? "" : "s"} to the form. Nothing is saved yet — click "Save profile" when ready.`
@@ -981,11 +1022,47 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {!isBackendConnected && (
+          {viewMode === "sample_readonly" && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-900">
+              Sample (read-only)
+            </span>
+          )}
+          {viewMode === "local_only" && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-900">
               <HardDrive className="h-3 w-3" />
-              {hasBrowserCopy ? "Saved in this browser only" : "Sample"}
+              Saved in this browser only
             </span>
+          )}
+          {!canSendPut && !loading && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isDirty) {
+                  setShowRetryWarning(true);
+                } else {
+                  setReloadTick((t) => t + 1);
+                }
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Retry
+            </button>
+          )}
+          {viewMode === "sample_readonly" && !loading && (
+            <button
+              type="button"
+              onClick={() => {
+                setForm(toFormState(EMPTY_FULL_PROFILE));
+                setViewMode("manual_blank");
+                setIsDirty(false);
+                setLoadNotice(
+                  "Blank form ready. Your edits here will be saved in this browser only until you sign in."
+                );
+              }}
+              className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800"
+            >
+              Start blank
+            </button>
           )}
           {onClose && (
             <button
@@ -1198,8 +1275,99 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
         )}
       </section>
 
+      {/* Unsaved edits warning before Retry */}
+      {showRetryWarning && (
+        <div
+          role="alert"
+          className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+        >
+          <p className="font-semibold">
+            You have unsaved edits in the form. Reloading will discard them.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowRetryWarning(false);
+                setReloadTick((t) => t + 1);
+              }}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            >
+              Discard &amp; Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRetryWarning(false)}
+              className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-medium text-amber-950 hover:bg-amber-100"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Unsynced offline copy conflict prompt (Fix 4) */}
+      {!loading && offlineConflictProfile && (
+        <div
+          role="alert"
+          className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+        >
+          <p className="font-semibold">
+            You have an unsynced browser copy from when the server was offline.
+          </p>
+          <p>
+            Choose whether to keep the server profile currently shown, or load your
+            offline browser copy into the form so you can review and save it.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const ext = toExtendedPayload(form);
+                saveLocalProfile(
+                  { ...toApiPayload(form), ...ext },
+                  ext,
+                  false,
+                  activeUserId
+                );
+                setOfflineConflictProfile(null);
+              }}
+              className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-medium text-amber-950 hover:bg-amber-100"
+            >
+              Keep server copy
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const base = serverSnapshot ?? {
+                  ...toApiPayload(form),
+                  ...toExtendedPayload(form),
+                };
+                const merged = mergeOfflineWithServer(
+                  base,
+                  offlineConflictProfile
+                );
+                setForm(toFormState(merged));
+                setOfflineConflictProfile(null);
+                setIsDirty(true);
+                setSaveBrowserNote(
+                  "Merged your browser copy with the server profile (keeping server values where browser fields were empty). Click Save profile to push to the server."
+                );
+              }}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            >
+              Use my browser copy
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Editable Form */}
       <form onSubmit={handleSave} className="space-y-5">
+        <fieldset
+          disabled={viewMode === "sample_readonly"}
+          className="space-y-5 disabled:opacity-75"
+        >
         {/* Intro: Headline & About (Saved in this browser only) */}
         <section className="space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2548,7 +2716,11 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={
+              saving ||
+              viewMode === "sample_readonly" ||
+              offlineConflictProfile !== null
+            }
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
             {saving ? (
@@ -2556,9 +2728,10 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
             ) : (
               <Save className="h-3.5 w-3.5" />
             )}
-            {saving ? "Saving..." : "Save profile"}
+            {saving ? "Saving..." : canSendPut ? "Save profile" : "Save in browser"}
           </button>
         </div>
+        </fieldset>
       </form>
     </div>
   );

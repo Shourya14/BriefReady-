@@ -151,6 +151,23 @@ if DJANGO_AVAILABLE:
             self.assertEqual(check_a["skills"], ["Logo design"])
             self.assertEqual(check_a["hourly_rate"], "1500.00")
 
+        def test_put_empty_string_weekly_hours_and_rates_saves_null(self):
+            self.client.force_authenticate(user=self.user_a)
+            res = self.client.put(
+                "/api/v1/profiles/me/",
+                {
+                    "weekly_available_hours": "",
+                    "hourly_rate": "",
+                    "min_project_price": "",
+                },
+                format="json",
+            )
+            self.assertEqual(res.status_code, 200)
+            body = res.json()
+            self.assertIsNone(body["weekly_available_hours"])
+            self.assertIsNone(body["hourly_rate"])
+            self.assertIsNone(body["min_project_price"])
+
         def test_rejects_negative_rates_and_hours(self):
             self.client.force_authenticate(user=self.user_a)
             for bad_payload, field in (

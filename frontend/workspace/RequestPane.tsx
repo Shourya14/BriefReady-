@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { apiFetch } from "@/lib/api";
 import {
   DEFAULT_WORKSPACE_PROJECT_ID,
   getWorkspaceSample,
+  type WorkspaceSourceSample,
 } from "./sampleData";
 import WorkspaceProjectSwitcher from "./WorkspaceProjectSwitcher";
 
@@ -65,6 +67,50 @@ export default function RequestPane({
   const effectiveProjectId = projectId ?? sampleProjectId;
   const bundle = getWorkspaceSample(effectiveProjectId);
   const markRef = useRef<HTMLElement | null>(null);
+  const [liveSource, setLiveSource] = useState<WorkspaceSourceSample | null>(null);
+  const [isLive, setIsLive] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLiveSource(null);
+    setIsLive(false);
+
+    async function loadSources() {
+      try {
+        const sources = await apiFetch<
+          {
+            id: string;
+            project_id: string;
+            source_type: WorkspaceSourceSample["source_type"];
+            title: string;
+            raw_text: string;
+            received_at: string;
+          }[]
+        >(`/projects/${effectiveProjectId}/sources/`);
+        if (!cancelled && Array.isArray(sources) && sources.length > 0) {
+          const first = sources[0];
+          setLiveSource({
+            id: first.id,
+            project_id: first.project_id,
+            source_type: first.source_type,
+            title: first.title,
+            raw_text: first.raw_text,
+            received_label: first.received_at
+              ? new Date(first.received_at).toLocaleDateString()
+              : "Live",
+          });
+          setIsLive(true);
+        }
+      } catch {
+        // Fallback to per-project sample data when offline / not signed in / 501.
+      }
+    }
+
+    loadSources();
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveProjectId]);
 
   useEffect(() => {
     if (highlightedQuote && markRef.current) {
@@ -72,7 +118,9 @@ export default function RequestPane({
     }
   }, [highlightedQuote, effectiveProjectId]);
 
-  if (!bundle) {
+  const source = liveSource ?? bundle?.source;
+
+  if (!source) {
     return (
       <div className="space-y-3">
         {!projectId && (
@@ -99,7 +147,6 @@ export default function RequestPane({
     );
   }
 
-  const { source } = bundle;
   const trimmedQuote = highlightedQuote.trim();
   const quoteMatches =
     Boolean(trimmedQuote) &&
@@ -119,11 +166,11 @@ export default function RequestPane({
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-slate-900">Original Request</h3>
           <p className="truncate text-[11px] text-slate-500">
-            {bundle.project_name} · {bundle.client_name}
+            {bundle ? `${bundle.project_name} · ${bundle.client_name}` : source.title || "Project source"}
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
-          Sample data
+          {isLive ? "Live" : "Sample data"}
         </span>
       </div>
 

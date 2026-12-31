@@ -8,21 +8,21 @@ from core.models import Profile, RateType
 
 
 class NullableDecimalField(serializers.DecimalField):
-    """DecimalField that also treats empty strings as None."""
+    """DecimalField that treats empty strings or None as null without min_value 500s."""
 
-    def to_internal_value(self, data):
+    def run_validation(self, data=serializers.empty):
         if data == "" or data is None:
             return None
-        return super().to_internal_value(data)
+        return super().run_validation(data)
 
 
 class NullableIntegerField(serializers.IntegerField):
-    """IntegerField that also treats empty strings as None."""
+    """IntegerField that treats empty strings or None as null without min_value 500s."""
 
-    def to_internal_value(self, data):
+    def run_validation(self, data=serializers.empty):
         if data == "" or data is None:
             return None
-        return super().to_internal_value(data)
+        return super().run_validation(data)
 
 
 class ProfileSerializer(serializers.ModelSerializer):

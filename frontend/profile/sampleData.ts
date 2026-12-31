@@ -7,6 +7,23 @@ import type {
   WeekDay,
 } from "./types";
 
+export const EMPTY_PROFILE_API: ProfileApiData = {
+  skills: [],
+  services: [],
+  rate_type: "hourly",
+  hourly_rate: null,
+  min_project_price: null,
+  currency: "INR",
+  weekly_available_hours: null,
+  booked_dates: [],
+  past_work: [],
+  tools: [],
+  reference_links: {
+    upwork: "",
+    fiverr: "",
+  },
+};
+
 export const SAMPLE_PROFILE_API: ProfileApiData = {
   id: "p-001",
   skills: ["Logo design", "Brand identity", "Adobe Illustrator"],
@@ -100,6 +117,11 @@ export const SAMPLE_PROFILE_EXTENDED: ProfileExtendedData = {
   start_time: "10:00",
   end_time: "18:00",
   breaks: [{ start: "13:00", end: "14:00", label: "Lunch" }],
+};
+
+export const EMPTY_FULL_PROFILE: FullProfileData = {
+  ...EMPTY_PROFILE_API,
+  ...EMPTY_PROFILE_EXTENDED,
 };
 
 export const SAMPLE_FULL_PROFILE: FullProfileData = {

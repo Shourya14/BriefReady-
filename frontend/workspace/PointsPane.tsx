@@ -9,6 +9,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import type { PointItem } from "@/lib/types";
 import ProjectSuggestionBox from "./ProjectSuggestionBox";
 import { renderHighlightedRequest } from "./RequestPane";
@@ -63,13 +64,44 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
   const [selectedQuote, setSelectedQuote] = useState<string>("");
   const [showSuggestionTester, setShowSuggestionTester] = useState(false);
+  const [livePoints, setLivePoints] = useState<PointItem[] | null>(null);
+  const [liveSourceText, setLiveSourceText] = useState<string | null>(null);
+  const [isLive, setIsLive] = useState(false);
   const markRef = useRef<HTMLElement | null>(null);
 
-  // Strictly reset highlight, filters, and tester whenever active project changes.
+  // Strictly reset highlight, filters, and live cache whenever active project changes.
   useEffect(() => {
     setActiveFilter("all");
     setSelectedPointId(null);
     setSelectedQuote("");
+    setLivePoints(null);
+    setLiveSourceText(null);
+    setIsLive(false);
+
+    let cancelled = false;
+    async function loadLiveWorkspace() {
+      try {
+        const [sources, points] = await Promise.all([
+          apiFetch<{ raw_text: string }[]>(`/projects/${effectiveProjectId}/sources/`),
+          apiFetch<PointItem[]>(`/projects/${effectiveProjectId}/points/`),
+        ]);
+        if (!cancelled) {
+          if (Array.isArray(sources) && sources.length > 0) {
+            setLiveSourceText(sources[0].raw_text);
+          }
+          if (Array.isArray(points)) {
+            setLivePoints(points);
+            setIsLive(true);
+          }
+        }
+      } catch {
+        // Keep per-project sample data when offline / not signed in / 501.
+      }
+    }
+    loadLiveWorkspace();
+    return () => {
+      cancelled = true;
+    };
   }, [effectiveProjectId]);
 
   useEffect(() => {
@@ -78,23 +110,24 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
     }
   }, [selectedQuote, effectiveProjectId]);
 
+  const activePoints = livePoints ?? bundle?.points ?? [];
+  const activeRawText = liveSourceText ?? bundle?.source.raw_text ?? "";
+
   const counts = useMemo(() => {
-    const points = bundle?.points ?? [];
     return {
-      all: points.length,
-      confirmed: points.filter((p) => p.label === "confirmed").length,
-      unclear: points.filter((p) => p.label === "unclear").length,
-      missing: points.filter((p) => p.label === "missing").length,
+      all: activePoints.length,
+      confirmed: activePoints.filter((p) => p.label === "confirmed").length,
+      unclear: activePoints.filter((p) => p.label === "unclear").length,
+      missing: activePoints.filter((p) => p.label === "missing").length,
     };
-  }, [bundle]);
+  }, [activePoints]);
 
   const filteredPoints = useMemo(() => {
-    const points = bundle?.points ?? [];
-    if (activeFilter === "all") return points;
-    return points.filter((p) => p.label === activeFilter);
-  }, [bundle, activeFilter]);
+    if (activeFilter === "all") return activePoints;
+    return activePoints.filter((p) => p.label === activeFilter);
+  }, [activePoints, activeFilter]);
 
-  if (!bundle) {
+  if (!bundle && !isLive) {
     return (
       <div className="space-y-3">
         {!projectId && (
@@ -131,7 +164,7 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
   const trimmedQuote = selectedQuote.trim();
   const quoteExistsInSource =
     Boolean(trimmedQuote) &&
-    bundle.source.raw_text.toLowerCase().includes(trimmedQuote.toLowerCase());
+    activeRawText.toLowerCase().includes(trimmedQuote.toLowerCase());
   const quoteNotFound = Boolean(trimmedQuote) && !quoteExistsInSource;
 
   function handlePointClick(point: PointItem) {
@@ -158,11 +191,11 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-slate-900">Points Split View</h3>
           <p className="truncate text-[11px] text-slate-500">
-            {bundle.project_name} · {bundle.client_name}
+            {bundle ? `${bundle.project_name} · ${bundle.client_name}` : `Project ${effectiveProjectId}`}
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
-          Sample data
+          {isLive ? "Live" : "Sample data"}
         </span>
       </div>
 
@@ -174,7 +207,9 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
         <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
           <span className="truncate font-medium text-slate-600">
             Original request ·{" "}
-            {SOURCE_TYPE_LABELS[bundle.source.source_type] ?? bundle.source.source_type}{" "}
+            {bundle
+              ? SOURCE_TYPE_LABELS[bundle.source.source_type] ?? bundle.source.source_type
+              : "Source"}{" "}
             (unchanged)
           </span>
           {trimmedQuote ? (
@@ -190,13 +225,13 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
               Clear
             </button>
           ) : (
-            <span className="shrink-0">{bundle.source.received_label}</span>
+            <span className="shrink-0">{bundle?.source.received_label ?? "Live"}</span>
           )}
         </div>
 
         <div className="max-h-28 overflow-y-auto rounded-lg bg-white p-2.5 text-sm leading-relaxed text-slate-800 ring-1 ring-slate-200/70">
           {renderHighlightedRequest(
-            bundle.source.raw_text,
+            activeRawText,
             quoteExistsInSource ? trimmedQuote : "",
             markRef
           )}
@@ -273,7 +308,7 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
             const pointQuoteMissing =
               !isMissing &&
               Boolean(point.quote?.trim()) &&
-              !bundle.source.raw_text
+              !activeRawText
                 .toLowerCase()
                 .includes(point.quote.trim().toLowerCase());
 
