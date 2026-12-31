@@ -18,7 +18,8 @@ from pydantic import ValidationError
 
 from core.models import Brief, Point, PointCategory, PointLabel, Project, Question, QuestionStatus
 
-from .fit_services import CURRENCY_PATTERNS, MONTH_MAP, RANGE_PATTERN, _parse_budget_amount, _parse_due_date
+from .date_utils import MONTH_MAP, _parse_due_date
+from .fit_services import CURRENCY_PATTERNS, RANGE_PATTERN, _parse_budget_amount
 from .schemas import PromiseCheckResult, PromiseFlag
 from .services import GEMINI_TIMEOUT_SECONDS, GeminiConfigError, GeminiServiceError, verify_quote_in_text
 

@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from core.models import EditedBy, Point, PointCategory, PointLabel, Project, ProjectType, Source
 
+from .conflict_services import detect_request_conflicts
 from .schemas import AnalysisResult, ExtractedPoint
 
 logger = logging.getLogger(__name__)
@@ -338,5 +339,5 @@ def analyze_and_save_project(
         project.completeness_score = score
         project.save(update_fields=["completeness_score", "updated_at"])
 
-    # Conflicts are returned as an empty list per API.md until conflict detection is implemented.
-    return score, all_points, []
+    conflicts = detect_request_conflicts(raw_text=raw_text, project_type=project_type)
+    return score, all_points, conflicts
