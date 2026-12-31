@@ -13,6 +13,7 @@ from .models import (
     Chat,
     Point,
     Project,
+    ProjectTask,
     Question,
     Source,
 )
@@ -73,6 +74,10 @@ def get_owned_brief_or_404(user: AppUser, project: Project, brief_id) -> Brief:
 
 def get_owned_change_or_404(user: AppUser, project: Project, change_id) -> Change:
     return _get_project_scoped_or_404(Change, user, project, change_id, "Change")
+
+
+def get_owned_task_or_404(user: AppUser, project: Project, task_id) -> ProjectTask:
+    return _get_project_scoped_or_404(ProjectTask, user, project, task_id, "ProjectTask")
 
 
 def get_owned_object_or_404(

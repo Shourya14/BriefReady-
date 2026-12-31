@@ -1,12 +1,31 @@
+from django.db import transaction
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.brief_versions import create_brief_version
+from core.models import ApprovalStatus, Brief, Change, Project, ProjectTask, Source, SourceType
 from core.permissions import (
     get_owned_brief_or_404,
     get_owned_change_or_404,
     get_owned_project_or_404,
     get_owned_source_or_404,
-    stub_response,
+    get_owned_task_or_404,
+)
+
+from .serializers import (
+    ChangeApproveSerializer,
+    ChangeDetectSerializer,
+    ChangeSerializer,
+    ChangeUpdateSerializer,
+    ProjectTaskSerializer,
+    TaskStatusPatchSerializer,
+)
+from .services import (
+    ChangeApprovalError,
+    apply_approved_change_to_content,
+    compare_message_with_agreed_brief_placeholder,
 )
 
 
@@ -14,18 +33,88 @@ class ChangeListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("List changes", "Shridhar (backend/changes)")
+        project = get_owned_project_or_404(request.user, project_id)
+        changes = Change.objects.filter(owner=request.user, project=project).order_by("-created_at")
+        return Response(ChangeSerializer(changes, many=True).data)
 
     def post(self, request, project_id):
         project = get_owned_project_or_404(request.user, project_id)
-        base_brief_id = request.data.get("base_brief_id")
-        if base_brief_id:
-            get_owned_brief_or_404(request.user, project, base_brief_id)
-        source_id = request.data.get("source_id")
-        if source_id:
-            get_owned_source_or_404(request.user, project, source_id)
-        return stub_response("Detect changes", "Shridhar (backend/changes)")
+
+        # Verify any body IDs belong to this user and project before further validation.
+        raw_base_brief_id = request.data.get("base_brief_id")
+        raw_source_id = request.data.get("source_id")
+        if raw_base_brief_id:
+            get_owned_brief_or_404(request.user, project, raw_base_brief_id)
+        if raw_source_id:
+            get_owned_source_or_404(request.user, project, raw_source_id)
+
+        serializer = ChangeDetectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if "base_brief_id" in data:
+            base_brief = get_owned_brief_or_404(request.user, project, data["base_brief_id"])
+            if not base_brief.is_agreed:
+                return Response(
+                    {"detail": "Changes can only be checked against an agreed brief."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            base_brief = (
+                Brief.objects.filter(owner=request.user, project=project, is_agreed=True)
+                .order_by("-version")
+                .first()
+            )
+            if base_brief is None:
+                return Response(
+                    {"detail": "No agreed brief found for this project yet."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        if "source_id" in data:
+            source = get_owned_source_or_404(request.user, project, data["source_id"])
+            text_to_compare = source.raw_text
+            if not text_to_compare.strip():
+                return Response(
+                    {"detail": "The selected source has no text to compare."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            text_to_compare = data["raw_text"]
+            source = Source.objects.create(
+                owner=request.user,
+                project=project,
+                source_type=SourceType.PASTE,
+                title="Change request message",
+                raw_text=text_to_compare,
+            )
+
+        detected = compare_message_with_agreed_brief_placeholder(text_to_compare, base_brief)
+        created_changes = []
+        with transaction.atomic():
+            for item in detected:
+                created_changes.append(
+                    Change.objects.create(
+                        owner=request.user,
+                        project=project,
+                        base_brief=base_brief,
+                        source=source,
+                        change_type=item["change_type"],
+                        summary=item["summary"],
+                        quote=item["quote"],
+                    )
+                )
+
+        return Response(
+            {
+                "changes": ChangeSerializer(created_changes, many=True).data,
+                "is_placeholder": True,
+                "placeholder_notice": (
+                    "Placeholder comparison used (not AI). Review and edit before approving."
+                ),
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ChangeDetailView(APIView):
@@ -33,8 +122,17 @@ class ChangeDetailView(APIView):
 
     def patch(self, request, project_id, change_id):
         project = get_owned_project_or_404(request.user, project_id)
-        get_owned_change_or_404(request.user, project, change_id)
-        return stub_response("Update change estimate", "Shridhar (backend/changes)")
+        change = get_owned_change_or_404(request.user, project, change_id)
+        if change.approval_status == ApprovalStatus.APPROVED:
+            return Response(
+                {"detail": "Approved changes are locked and cannot be edited."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = ChangeUpdateSerializer(change, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(ChangeSerializer(change).data)
 
 
 class ChangeApproveView(APIView):
@@ -43,16 +141,116 @@ class ChangeApproveView(APIView):
     def post(self, request, project_id, change_id):
         project = get_owned_project_or_404(request.user, project_id)
         get_owned_change_or_404(request.user, project, change_id)
-        return stub_response("Approve change", "Shridhar (backend/changes)")
+        serializer = ChangeApproveSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        updated_content = serializer.validated_data.get("updated_content")
+
+        with transaction.atomic():
+            # Lock the project row first so concurrent approvals number versions safely.
+            locked_project = Project.objects.select_for_update().get(
+                id=project.id, owner=request.user
+            )
+            locked_change = Change.objects.select_for_update().get(
+                id=change_id, owner=request.user, project=locked_project
+            )
+
+            if locked_change.approval_status == ApprovalStatus.APPROVED:
+                return Response(
+                    {"detail": "This change has already been approved."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            latest_agreed = (
+                Brief.objects.filter(
+                    owner=request.user, project=locked_project, is_agreed=True
+                )
+                .order_by("-version")
+                .first()
+            )
+            if latest_agreed is None:
+                return Response(
+                    {"detail": "No agreed brief found to build a new version from."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            try:
+                new_content = apply_approved_change_to_content(
+                    latest_agreed.content,
+                    locked_change,
+                    updated_content=updated_content,
+                )
+            except ChangeApprovalError as exc:
+                return Response(
+                    {"detail": str(exc)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            new_brief = create_brief_version(
+                request.user,
+                locked_project,
+                new_content,
+                mark_agreed=True,
+            )
+            locked_change.approval_status = ApprovalStatus.APPROVED
+            locked_change.resulting_brief = new_brief
+            locked_change.save(update_fields=["approval_status", "resulting_brief", "updated_at"])
+
+        return Response(
+            {
+                "change": ChangeSerializer(locked_change).data,
+                "new_brief_version": new_brief.version,
+            }
+        )
 
 
 class ProjectStatusView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Get task status", "Shridhar (backend/changes)")
+        project = get_owned_project_or_404(request.user, project_id)
+        tasks = ProjectTask.objects.filter(owner=request.user, project=project).order_by(
+            "created_at"
+        )
+        return Response(
+            {
+                "project_id": str(project.id),
+                "tasks": ProjectTaskSerializer(tasks, many=True).data,
+            }
+        )
 
     def patch(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Update task status", "Shridhar (backend/changes)")
+        project = get_owned_project_or_404(request.user, project_id)
+        serializer = TaskStatusPatchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if "task_id" in data:
+            task = get_owned_task_or_404(request.user, project, data["task_id"])
+            task.status = data["status"]
+            if "title" in data and data["title"].strip():
+                task.title = data["title"].strip()
+            task.save(update_fields=["title", "status", "updated_at"])
+        else:
+            latest_brief = (
+                Brief.objects.filter(owner=request.user, project=project)
+                .order_by("-version")
+                .first()
+            )
+            task = ProjectTask.objects.create(
+                owner=request.user,
+                project=project,
+                brief=latest_brief,
+                title=data["title"].strip(),
+                status=data["status"],
+            )
+
+        tasks = ProjectTask.objects.filter(owner=request.user, project=project).order_by(
+            "created_at"
+        )
+        return Response(
+            {
+                "project_id": str(project.id),
+                "task": ProjectTaskSerializer(task).data,
+                "tasks": ProjectTaskSerializer(tasks, many=True).data,
+            }
+        )
