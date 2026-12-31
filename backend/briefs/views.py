@@ -7,7 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ai.services import GeminiConfigError, GeminiServiceError, calculate_completeness_score
+from ai.services import calculate_completeness_score
 from core.models import (
     Brief,
     EditedBy,
@@ -233,12 +233,7 @@ class BriefListCreateView(APIView):
             Question.objects.filter(project=project, status=QuestionStatus.ANSWERED).order_by("created_at")
         )
 
-        try:
-            brief_content = generate_brief_content(project, points, answered_questions)
-        except GeminiConfigError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        except GeminiServiceError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        brief_content = generate_brief_content(project, points, answered_questions)
 
         latest_version = Brief.objects.filter(project=project).aggregate(max_v=Max("version"))["max_v"] or 0
         brief = Brief.objects.create(
