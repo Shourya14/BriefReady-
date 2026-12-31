@@ -385,3 +385,79 @@ class ProjectsStage1Tests(TestCase):
                 self.assertEqual(res.status_code, 204)
                 self.assertFalse(Project.objects.filter(id=target.id).exists())
                 self.assertTrue(any("locked.pdf" in msg for msg in logs.output))
+
+    def test_suggest_project_clear_match_does_not_move_chat(self):
+        project = Project.objects.create(
+            owner=self.user_a,
+            name="Cake Shop Logo",
+            client_name="Meera's Bakery",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+        chat = Chat.objects.create(owner=self.user_a, project=None, title="New chat")
+
+        res = self.client.post(
+            f"/api/v1/chats/{chat.id}/suggest-project/",
+            {"message": "Can we make the cake shop logo pink?"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["suggested_project_id"], str(project.id))
+        self.assertEqual(body["suggested_project_name"], "Cake Shop Logo")
+        self.assertTrue(body["requires_confirmation"])
+        self.assertGreater(body["confidence"], 0.45)
+
+        # Chat must NOT be moved without explicit confirmation
+        chat.refresh_from_db()
+        self.assertIsNone(chat.project_id)
+
+    def test_suggest_project_no_match_returns_none(self):
+        Project.objects.create(
+            owner=self.user_a,
+            name="Cake Shop Logo",
+            client_name="Meera's Bakery",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+        chat = Chat.objects.create(owner=self.user_a, project=None, title="New chat")
+
+        res = self.client.post(
+            f"/api/v1/chats/{chat.id}/suggest-project/",
+            {"message": "Build an embedded temperature sensor firmware in C"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertIsNone(body["suggested_project_id"])
+        self.assertTrue(body["requires_confirmation"])
+
+    def test_suggest_project_two_similar_projects_returns_none(self):
+        Project.objects.create(
+            owner=self.user_a,
+            name="Cake Shop Logo",
+            client_name="Meera's Bakery",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+        Project.objects.create(
+            owner=self.user_a,
+            name="Cake Shop Logo",
+            client_name="Meera's Bakery",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+        chat = Chat.objects.create(owner=self.user_a, project=None, title="New chat")
+
+        res = self.client.post(
+            f"/api/v1/chats/{chat.id}/suggest-project/",
+            {"message": "Update the cake shop logo for Meera's Bakery"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.json()["suggested_project_id"])
+
+    def test_suggest_project_rejects_another_users_chat(self):
+        chat_b = Chat.objects.create(owner=self.user_b, project=None, title="Rahul chat")
+        res = self.client.post(
+            f"/api/v1/chats/{chat_b.id}/suggest-project/",
+            {"message": "Cake shop logo"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 404)

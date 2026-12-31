@@ -109,3 +109,13 @@ class DeleteProjectSerializer(serializers.Serializer):
                 "Explicit user confirmation (confirm: true) is required to delete a project."
             )
         return value
+
+
+class SuggestProjectSerializer(serializers.Serializer):
+    message = serializers.CharField(allow_blank=False)
+
+    def validate_message(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Message cannot be empty.")
+        return cleaned
