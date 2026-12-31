@@ -6,10 +6,22 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from core.models import AppUser, EditedBy, Point, PointCategory, PointLabel, Project, ProjectType, Source
+from core.models import (
+    AppUser,
+    Brief,
+    EditedBy,
+    Point,
+    PointCategory,
+    PointLabel,
+    Project,
+    ProjectType,
+    Question,
+    QuestionStatus,
+    Source,
+)
 
-from .schemas import AnalysisResult, ExtractedPoint
-from .services import GeminiServiceError, verify_quote_in_text
+from .schemas import AnalysisResult, ExtractedPoint, PromiseCheckResult, PromiseFlag
+from .services import GeminiConfigError, GeminiServiceError, verify_quote_in_text
 
 
 class AnalyzeRequestViewTests(APITestCase):
@@ -372,6 +384,191 @@ class ProjectFitViewTests(APITestCase):
         self.assertEqual(resp.data["deadline"]["status"], "cannot_assess")
         self.assertEqual(resp.data["suggestion"], "ask_first")
 
+
+class PromiseCheckViewTests(APITestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        assert connection.vendor == "sqlite", (
+            f"Tests must run against local SQLite, not {connection.vendor}!"
+        )
+
+    def setUp(self):
+        self.user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="priya@example.com",
+            display_name="Priya Nair",
+        )
+        self.other_user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="other@example.com",
+            display_name="Other User",
+        )
+        self.project = Project.objects.create(
+            owner=self.user,
+            name="Cake Shop Logo",
+            client_name="Meera's Bakery",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+        self.other_project = Project.objects.create(
+            owner=self.other_user,
+            name="Secret Project",
+            project_type=ProjectType.SOFTWARE,
+        )
+        self.url = reverse("project-promise-check", kwargs={"project_id": self.project.id})
+        self.client.force_authenticate(user=self.user)
+
+    def test_requires_authentication_and_ownership(self):
+        self.client.force_authenticate(user=None)
+        unauth_resp = self.client.post(self.url, {"draft_reply": "Hello"}, format="json")
+        self.assertEqual(unauth_resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        self.client.force_authenticate(user=self.user)
+        other_url = reverse("project-promise-check", kwargs={"project_id": self.other_project.id})
+        other_resp = self.client.post(other_url, {"draft_reply": "Hello"}, format="json")
+        self.assertEqual(other_resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_blank_draft_reply_returns_400(self):
+        resp = self.client.post(self.url, {"draft_reply": "   "}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_conflicting_price_flagged_in_python_even_if_gemini_returns_none(self, mock_gemini):
+        Brief.objects.create(
+            owner=self.user,
+            project=self.project,
+            version=1,
+            is_agreed=True,
+            content={"price": "Rs 2000", "deliverables": ["Logo"]},
+        )
+        mock_gemini.return_value = PromiseCheckResult(flags=[])
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "Sure, I can do this for Rs 1500."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        flags = resp.json()["flags"]
+        self.assertTrue(any(f["phrase"] == "Rs 1500" for f in flags))
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_conflicting_date_flagged_in_python_even_if_gemini_returns_none(self, mock_gemini):
+        Point.objects.create(
+            owner=self.user,
+            project=self.project,
+            category=PointCategory.DEADLINE,
+            label=PointLabel.CONFIRMED,
+            text="15 January",
+            checklist_key="deadline",
+        )
+        mock_gemini.return_value = PromiseCheckResult(flags=[])
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "I will deliver the final files by 10 January."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        flags = resp.json()["flags"]
+        self.assertTrue(any(f["phrase"] == "10 January" for f in flags))
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_draft_brief_alone_does_not_make_promise_safe(self, mock_gemini):
+        Brief.objects.create(
+            owner=self.user,
+            project=self.project,
+            version=1,
+            is_agreed=False,
+            content={
+                "price": "Rs 2000",
+                "deadline": "15 January",
+                "revisions": "2 revisions",
+                "deliverables": ["Logo"],
+            },
+        )
+        mock_gemini.return_value = PromiseCheckResult(flags=[])
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "I will deliver by 15 January for Rs 2000 with 2 revisions."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        phrases = {f["phrase"] for f in resp.json()["flags"]}
+        self.assertIn("15 January", phrases)
+        self.assertIn("Rs 2000", phrases)
+        self.assertIn("2 revisions", phrases)
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_unverified_gemini_flags_alone_return_error_not_safe(self, mock_gemini):
+        mock_gemini.return_value = PromiseCheckResult(
+            flags=[
+                PromiseFlag(
+                    phrase="hallucinated promise not in draft",
+                    reason="Not in brief.",
+                )
+            ]
+        )
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "Thanks for your message, I will review it shortly."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_502_BAD_GATEWAY)
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_merges_python_and_verified_ai_flags_without_duplicates(self, mock_gemini):
+        Question.objects.create(
+            owner=self.user,
+            project=self.project,
+            text="What is your budget?",
+            category="budget",
+            answer="Rs 2000",
+            status=QuestionStatus.ANSWERED,
+        )
+        mock_gemini.return_value = PromiseCheckResult(
+            flags=[
+                PromiseFlag(phrase="Rs 1500", reason="Conflicts with Rs 2000."),
+                PromiseFlag(phrase="menu card", reason="Not listed in agreed deliverables."),
+            ]
+        )
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "Sure, I'll include a menu card for Rs 1500."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        flags = resp.json()["flags"]
+        phrases = [f["phrase"] for f in flags]
+        self.assertEqual(phrases.count("Rs 1500"), 1)
+        self.assertIn("menu card", phrases)
+
+    @patch("ai.promise_services.call_gemini_promise_check", side_effect=GeminiServiceError("timeout"))
+    def test_gemini_error_returns_502_never_safe(self, _mock_gemini):
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "I will send the draft tomorrow."},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_502_BAD_GATEWAY)
+
+    @patch("ai.promise_services.call_gemini_promise_check", side_effect=GeminiConfigError("missing key"))
+    def test_gemini_config_error_returns_503_never_safe(self, _mock_gemini):
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "I will send the draft tomorrow."},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
     def test_other_users_project_returns_404(self):
         self.client.force_authenticate(user=self.user)
         other_url = reverse("project-fit", kwargs={"project_id": self.other_project.id})
@@ -409,3 +606,188 @@ class ProjectFitViewTests(APITestCase):
         self.assertEqual(resp.data["budget"]["status"], "cannot_assess")
         self.assertEqual(resp.data["deadline"]["status"], "cannot_assess")
         self.assertEqual(resp.data["suggestion"], "ask_first")
+
+
+class PromiseCheckViewTests(APITestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        assert connection.vendor == "sqlite", (
+            f"Tests must run against local SQLite, not {connection.vendor}!"
+        )
+
+    def setUp(self):
+        self.user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="priya@example.com",
+            display_name="Priya Nair",
+        )
+        self.other_user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="other@example.com",
+            display_name="Other User",
+        )
+        self.project = Project.objects.create(
+            owner=self.user,
+            name="Cake Shop Logo",
+            client_name="Meera's Bakery",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+        self.other_project = Project.objects.create(
+            owner=self.other_user,
+            name="Secret Project",
+            project_type=ProjectType.SOFTWARE,
+        )
+        self.url = reverse("project-promise-check", kwargs={"project_id": self.project.id})
+        self.client.force_authenticate(user=self.user)
+
+    def test_requires_authentication_and_ownership(self):
+        self.client.force_authenticate(user=None)
+        unauth_resp = self.client.post(self.url, {"draft_reply": "Hello"}, format="json")
+        self.assertEqual(unauth_resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        self.client.force_authenticate(user=self.user)
+        other_url = reverse("project-promise-check", kwargs={"project_id": self.other_project.id})
+        other_resp = self.client.post(other_url, {"draft_reply": "Hello"}, format="json")
+        self.assertEqual(other_resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_blank_draft_reply_returns_400(self):
+        resp = self.client.post(self.url, {"draft_reply": "   "}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_conflicting_price_flagged_in_python_even_if_gemini_returns_none(self, mock_gemini):
+        Brief.objects.create(
+            owner=self.user,
+            project=self.project,
+            version=1,
+            is_agreed=True,
+            content={"price": "Rs 2000", "deliverables": ["Logo"]},
+        )
+        mock_gemini.return_value = PromiseCheckResult(flags=[])
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "Sure, I can do this for Rs 1500."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        flags = resp.json()["flags"]
+        self.assertTrue(any(f["phrase"] == "Rs 1500" for f in flags))
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_conflicting_date_flagged_in_python_even_if_gemini_returns_none(self, mock_gemini):
+        Point.objects.create(
+            owner=self.user,
+            project=self.project,
+            category=PointCategory.DEADLINE,
+            label=PointLabel.CONFIRMED,
+            text="15 January",
+            checklist_key="deadline",
+        )
+        mock_gemini.return_value = PromiseCheckResult(flags=[])
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "I will deliver the final files by 10 January."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        flags = resp.json()["flags"]
+        self.assertTrue(any(f["phrase"] == "10 January" for f in flags))
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_draft_brief_alone_does_not_make_promise_safe(self, mock_gemini):
+        Brief.objects.create(
+            owner=self.user,
+            project=self.project,
+            version=1,
+            is_agreed=False,
+            content={
+                "price": "Rs 2000",
+                "deadline": "15 January",
+                "revisions": "2 revisions",
+                "deliverables": ["Logo"],
+            },
+        )
+        mock_gemini.return_value = PromiseCheckResult(flags=[])
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "I will deliver by 15 January for Rs 2000 with 2 revisions."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        phrases = {f["phrase"] for f in resp.json()["flags"]}
+        self.assertIn("15 January", phrases)
+        self.assertIn("Rs 2000", phrases)
+        self.assertIn("2 revisions", phrases)
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_unverified_gemini_flags_alone_return_error_not_safe(self, mock_gemini):
+        mock_gemini.return_value = PromiseCheckResult(
+            flags=[
+                PromiseFlag(
+                    phrase="hallucinated promise not in draft",
+                    reason="Not in brief.",
+                )
+            ]
+        )
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "Thanks for your message, I will review it shortly."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_502_BAD_GATEWAY)
+
+    @patch("ai.promise_services.call_gemini_promise_check")
+    def test_merges_python_and_verified_ai_flags_without_duplicates(self, mock_gemini):
+        Question.objects.create(
+            owner=self.user,
+            project=self.project,
+            text="What is your budget?",
+            category="budget",
+            answer="Rs 2000",
+            status=QuestionStatus.ANSWERED,
+        )
+        mock_gemini.return_value = PromiseCheckResult(
+            flags=[
+                PromiseFlag(phrase="Rs 1500", reason="Conflicts with Rs 2000."),
+                PromiseFlag(phrase="menu card", reason="Not listed in agreed deliverables."),
+            ]
+        )
+
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "Sure, I'll include a menu card for Rs 1500."},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        flags = resp.json()["flags"]
+        phrases = [f["phrase"] for f in flags]
+        self.assertEqual(phrases.count("Rs 1500"), 1)
+        self.assertIn("menu card", phrases)
+
+    @patch("ai.promise_services.call_gemini_promise_check", side_effect=GeminiServiceError("timeout"))
+    def test_gemini_error_returns_502_never_safe(self, _mock_gemini):
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "I will send the draft tomorrow."},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_502_BAD_GATEWAY)
+
+    @patch("ai.promise_services.call_gemini_promise_check", side_effect=GeminiConfigError("missing key"))
+    def test_gemini_config_error_returns_503_never_safe(self, _mock_gemini):
+        resp = self.client.post(
+            self.url,
+            {"draft_reply": "I will send the draft tomorrow."},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)

@@ -7,6 +7,7 @@ from core.models import Profile, ProjectType, Source
 from core.permissions import get_owned_project_or_404, stub_response
 
 from .fit_services import compute_project_fit
+from .promise_services import check_promises_in_draft
 from .services import GeminiConfigError, GeminiServiceError, analyze_and_save_project
 
 
@@ -122,8 +123,30 @@ class PromiseCheckView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Promise checker", "Om (backend/ai)")
+        project = get_owned_project_or_404(request.user, project_id)
+        data = request.data if isinstance(request.data, dict) else {}
+
+        draft_reply = data.get("draft_reply")
+        if not isinstance(draft_reply, str) or not draft_reply.strip():
+            return Response(
+                {"detail": "draft_reply is required and cannot be blank."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            flags = check_promises_in_draft(project=project, draft_reply=draft_reply)
+        except GeminiConfigError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except GeminiServiceError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response({"flags": flags}, status=status.HTTP_200_OK)
 
 
 class StatusDraftView(APIView):
