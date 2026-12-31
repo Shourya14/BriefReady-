@@ -42,7 +42,7 @@ interface ChatPanelProps {
  * Uses sample data from API.md until wired to chat/AI endpoints.
  */
 export default function ChatPanel({
-  projectId: _projectId,
+  projectId,
   projectType,
   onProjectTypeChange,
   onActionSelect,
