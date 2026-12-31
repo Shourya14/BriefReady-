@@ -17,6 +17,7 @@ from .models import (
     Message,
     MessageRole,
     Point,
+    Profile,
     Project,
     ProjectTask,
     ProjectType,
@@ -589,4 +590,53 @@ class Stage6EndToEndSmokeTest(TestCase):
         self.assertEqual(del_res.status_code, 204)
         self.assertFalse(Project.objects.filter(id=project_id).exists())
         self.assertEqual(ProjectTask.objects.filter(project_id=project_id).count(), 0)
+
+
+class ProfileExpandedFieldsTests(TestCase):
+    def setUp(self):
+        self.user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="shourya-profile@example.com",
+            display_name="Priya",
+        )
+
+    def test_existing_profile_with_only_skills_keeps_working(self):
+        profile = Profile.objects.create(
+            user=self.user,
+            skills=["Logo design", "Brand identity"],
+        )
+        profile.refresh_from_db()
+        self.assertEqual(profile.skills, ["Logo design", "Brand identity"])
+        self.assertEqual(profile.headline, "")
+        self.assertEqual(profile.about, "")
+        self.assertEqual(profile.skill_items, [])
+        self.assertEqual(profile.working_days, [])
+        self.assertEqual(profile.breaks, [])
+
+    def test_expanded_profile_fields_save_and_load(self):
+        profile = Profile.objects.create(
+            user=self.user,
+            skills=["Next.js", "Logo design"],
+            headline="Full-stack & Brand Designer",
+            about="Building clean web apps and brand systems.",
+            skill_items=[{"name": "Next.js", "level": "expert"}],
+            languages=[{"name": "English", "fluency": "fluent"}],
+            portfolio=[{"title": "Cake Shop", "role": "Designer", "description": "Logo", "skills": ["Logo design"]}],
+            experience=[{"role": "Freelancer", "company": "Self", "duration": "2023-2026", "description": "Design"}],
+            education=[{"degree": "B.Des", "institution": "VIT", "year": "2025"}],
+            certificates=[{"name": "UI Design", "issuer": "Coursera", "year": "2024"}],
+            packages=[{"name": "Starter Logo", "price": "5000", "delivery_days": "5", "revisions": "2"}],
+            time_zone="Asia/Kolkata",
+            working_days=["mon", "tue", "wed", "thu", "fri"],
+            start_time="10:00",
+            end_time="18:00",
+            breaks=[{"start": "13:00", "end": "14:00", "label": "Lunch"}],
+        )
+        profile.refresh_from_db()
+        self.assertEqual(profile.headline, "Full-stack & Brand Designer")
+        self.assertEqual(profile.time_zone, "Asia/Kolkata")
+        self.assertEqual(profile.start_time, "10:00")
+        self.assertEqual(profile.end_time, "18:00")
+        self.assertEqual(len(profile.packages), 1)
+        self.assertEqual(len(profile.breaks), 1)
 
