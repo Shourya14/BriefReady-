@@ -23,6 +23,7 @@ from core.models import (
     TaskStatus,
 )
 
+from .conflict_services import detect_request_conflicts
 from .schemas import AnalysisResult, ExtractedPoint, PromiseCheckResult, PromiseFlag
 from .services import GeminiConfigError, GeminiServiceError, verify_quote_in_text
 
@@ -753,6 +754,155 @@ class StatusDraftViewTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.json()["done"], ["Initial logo concept"])
 
+
+class RequestConflictDetectionTests(APITestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        assert connection.vendor == "sqlite", (
+            f"Tests must run against local SQLite, not {connection.vendor}!"
+        )
+
+    def setUp(self):
+        import datetime
+
+        self.fixed_today = datetime.date(2026, 12, 31)
+        self.user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="priya@example.com",
+            display_name="Priya Nair",
+        )
+        self.project = Project.objects.create(
+            owner=self.user,
+            name="Online Store",
+            project_type=ProjectType.SOFTWARE,
+        )
+        self.url = reverse("project-analyze", kwargs={"project_id": self.project.id})
+        self.client.force_authenticate(user=self.user)
+
+    def test_full_online_store_in_3_days_warns_deadline_risk(self):
+        conflicts = detect_request_conflicts(
+            "Full online store in 3 days",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("deadline risk" in c.lower() for c in conflicts))
+
+    def test_simple_logo_two_week_deadline_gives_no_warning(self):
+        conflicts = detect_request_conflicts(
+            "A simple logo with a two-week deadline",
+            today=self.fixed_today,
+        )
+        self.assertEqual(conflicts, [])
+
+    def test_calendar_date_by_3_january_warns_deadline_risk(self):
+        conflicts = detect_request_conflicts(
+            "Full online store by 3 January",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("deadline risk" in c.lower() for c in conflicts))
+
+    def test_ignores_support_periods_revisions_and_open_24_hours(self):
+        self.assertEqual(
+            detect_request_conflicts(
+                "Full online store with 3 days of support",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Full online store in 3 days of support",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Full online store with 2 days for revisions",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Website for a cafe open 24 hours",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+
+    def test_ignores_negated_features_with_static_site(self):
+        self.assertEqual(
+            detect_request_conflicts(
+                "Static website with no login",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Static site without payment",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Static website, don't need a database",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+
+    def test_static_word_alone_does_not_conflict(self):
+        self.assertEqual(
+            detect_request_conflicts(
+                "Static graphic banner with login link",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+
+    def test_static_site_with_affirmed_login_and_single_vs_multi_page_conflicts(self):
+        static_conflicts = detect_request_conflicts(
+            "Static website with user login and database",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("scope conflict" in c.lower() for c in static_conflicts))
+
+        page_conflicts = detect_request_conflicts(
+            "Single-page site with multiple pages",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("single-page" in c.lower() for c in page_conflicts))
+
+    def test_conflicting_deadlines_and_need_it_tomorrow(self):
+        multi_deadline = detect_request_conflicts(
+            "Online store in 3 days, final delivery in 2 weeks",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("deadline risk" in c.lower() for c in multi_deadline))
+        self.assertTrue(any("conflicting deadlines" in c.lower() for c in multi_deadline))
+
+        tomorrow_risk = detect_request_conflicts(
+            "Design a flyer, need it tomorrow",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("deadline risk" in c.lower() for c in tomorrow_risk))
+
+    @patch("ai.services.call_gemini_analysis")
+    def test_analyze_endpoint_returns_conflicts_list(self, mock_gemini):
+        mock_gemini.return_value = AnalysisResult(points=[], conflicts=[])
+        resp = self.client.post(
+            self.url,
+            {"raw_text": "Full online store in 3 days", "project_type": "software"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertIsInstance(data["conflicts"], list)
+        self.assertTrue(any("deadline risk" in c.lower() for c in data["conflicts"]))
+
     def test_other_users_project_returns_404(self):
         self.client.force_authenticate(user=self.user)
         other_url = reverse("project-fit", kwargs={"project_id": self.other_project.id})
@@ -1156,3 +1306,152 @@ class StatusDraftViewTests(APITestCase):
             resp = self.client.post(self.url, {"tone": "concise"}, format="json")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.json()["done"], ["Initial logo concept"])
+
+
+class RequestConflictDetectionTests(APITestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        assert connection.vendor == "sqlite", (
+            f"Tests must run against local SQLite, not {connection.vendor}!"
+        )
+
+    def setUp(self):
+        import datetime
+
+        self.fixed_today = datetime.date(2026, 12, 31)
+        self.user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="priya@example.com",
+            display_name="Priya Nair",
+        )
+        self.project = Project.objects.create(
+            owner=self.user,
+            name="Online Store",
+            project_type=ProjectType.SOFTWARE,
+        )
+        self.url = reverse("project-analyze", kwargs={"project_id": self.project.id})
+        self.client.force_authenticate(user=self.user)
+
+    def test_full_online_store_in_3_days_warns_deadline_risk(self):
+        conflicts = detect_request_conflicts(
+            "Full online store in 3 days",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("deadline risk" in c.lower() for c in conflicts))
+
+    def test_simple_logo_two_week_deadline_gives_no_warning(self):
+        conflicts = detect_request_conflicts(
+            "A simple logo with a two-week deadline",
+            today=self.fixed_today,
+        )
+        self.assertEqual(conflicts, [])
+
+    def test_calendar_date_by_3_january_warns_deadline_risk(self):
+        conflicts = detect_request_conflicts(
+            "Full online store by 3 January",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("deadline risk" in c.lower() for c in conflicts))
+
+    def test_ignores_support_periods_revisions_and_open_24_hours(self):
+        self.assertEqual(
+            detect_request_conflicts(
+                "Full online store with 3 days of support",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Full online store in 3 days of support",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Full online store with 2 days for revisions",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Website for a cafe open 24 hours",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+
+    def test_ignores_negated_features_with_static_site(self):
+        self.assertEqual(
+            detect_request_conflicts(
+                "Static website with no login",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Static site without payment",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+        self.assertEqual(
+            detect_request_conflicts(
+                "Static website, don't need a database",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+
+    def test_static_word_alone_does_not_conflict(self):
+        self.assertEqual(
+            detect_request_conflicts(
+                "Static graphic banner with login link",
+                today=self.fixed_today,
+            ),
+            [],
+        )
+
+    def test_static_site_with_affirmed_login_and_single_vs_multi_page_conflicts(self):
+        static_conflicts = detect_request_conflicts(
+            "Static website with user login and database",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("scope conflict" in c.lower() for c in static_conflicts))
+
+        page_conflicts = detect_request_conflicts(
+            "Single-page site with multiple pages",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("single-page" in c.lower() for c in page_conflicts))
+
+    def test_conflicting_deadlines_and_need_it_tomorrow(self):
+        multi_deadline = detect_request_conflicts(
+            "Online store in 3 days, final delivery in 2 weeks",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("deadline risk" in c.lower() for c in multi_deadline))
+        self.assertTrue(any("conflicting deadlines" in c.lower() for c in multi_deadline))
+
+        tomorrow_risk = detect_request_conflicts(
+            "Design a flyer, need it tomorrow",
+            today=self.fixed_today,
+        )
+        self.assertTrue(any("deadline risk" in c.lower() for c in tomorrow_risk))
+
+    @patch("ai.services.call_gemini_analysis")
+    def test_analyze_endpoint_returns_conflicts_list(self, mock_gemini):
+        mock_gemini.return_value = AnalysisResult(points=[], conflicts=[])
+        resp = self.client.post(
+            self.url,
+            {"raw_text": "Full online store in 3 days", "project_type": "software"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertIsInstance(data["conflicts"], list)
+        self.assertTrue(any("deadline risk" in c.lower() for c in data["conflicts"]))
