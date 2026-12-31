@@ -7,8 +7,28 @@ from django.http import Http404
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from .models import AppUser, Chat, Message, MessageRole, Point, Project, ProjectType, Source
-from .permissions import get_owned_chat_or_404, get_owned_project_or_404
+from .models import (
+    AppUser,
+    Brief,
+    Change,
+    Chat,
+    Message,
+    MessageRole,
+    Point,
+    Project,
+    ProjectType,
+    Question,
+    Source,
+)
+from .permissions import (
+    get_owned_brief_or_404,
+    get_owned_change_or_404,
+    get_owned_chat_or_404,
+    get_owned_point_or_404,
+    get_owned_project_or_404,
+    get_owned_question_or_404,
+    get_owned_source_or_404,
+)
 
 TEST_SUPABASE_URL = "https://demo-project.supabase.co"
 TEST_JWT_SECRET = "test-hs256-secret-key-for-unit-tests-only-32bytes"
@@ -219,3 +239,227 @@ class SupabaseJWTVerificationTests(TestCase):
             HTTP_AUTHORIZATION=f"Bearer {token}",
         )
         self.assertEqual(response.status_code, 401)
+
+
+class Stage2OwnershipAndIsolationTests(TestCase):
+    """Stage 2: Strict owner verification and cross-project isolation."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user_a = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="priya@example.com",
+            display_name="Priya",
+        )
+        self.user_b = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="rahul@example.com",
+            display_name="Rahul",
+        )
+        self.project_a1 = Project.objects.create(
+            owner=self.user_a,
+            name="Cake Shop Logo",
+            client_name="Meera",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+        self.project_a2 = Project.objects.create(
+            owner=self.user_a,
+            name="Portfolio Site",
+            client_name="Arjun",
+            project_type=ProjectType.SOFTWARE,
+        )
+        self.project_b1 = Project.objects.create(
+            owner=self.user_b,
+            name="Rahul App",
+            client_name="Client B",
+            project_type=ProjectType.SOFTWARE,
+        )
+        self.chat_a_proj = Chat.objects.create(
+            owner=self.user_a, project=self.project_a1, title="Project A1 chat"
+        )
+        self.chat_a_unassigned = Chat.objects.create(
+            owner=self.user_a, project=None, title="Unassigned A chat"
+        )
+        self.chat_b_unassigned = Chat.objects.create(
+            owner=self.user_b, project=None, title="Unassigned B chat"
+        )
+        self.source_a1 = Source.objects.create(
+            owner=self.user_a, project=self.project_a1, raw_text="Cake shop logo"
+        )
+        self.point_a1 = Point.objects.create(
+            owner=self.user_a, project=self.project_a1, source=self.source_a1, text="Logo"
+        )
+        self.question_a1 = Question.objects.create(
+            owner=self.user_a, project=self.project_a1, point=self.point_a1, text="Budget?"
+        )
+        self.brief_a1 = Brief.objects.create(
+            owner=self.user_a, project=self.project_a1, version=1, content={"goal": "Logo"}
+        )
+        self.change_a1 = Change.objects.create(
+            owner=self.user_a,
+            project=self.project_a1,
+            base_brief=self.brief_a1,
+            source=self.source_a1,
+            summary="Add menu card",
+        )
+
+    def test_signed_out_requests_rejected_with_401(self):
+        endpoints = [
+            ("get", "/api/v1/projects/"),
+            ("post", "/api/v1/projects/"),
+            ("get", f"/api/v1/projects/{self.project_a1.id}/"),
+            ("get", "/api/v1/chats/"),
+            ("post", "/api/v1/chats/"),
+            ("get", f"/api/v1/chats/{self.chat_a_unassigned.id}/messages/"),
+            ("post", f"/api/v1/chats/{self.chat_a_unassigned.id}/messages/"),
+            ("post", f"/api/v1/chats/{self.chat_a_unassigned.id}/suggest-project/"),
+            ("post", f"/api/v1/chats/{self.chat_a_unassigned.id}/assign-project/"),
+            ("get", f"/api/v1/projects/{self.project_a1.id}/changes/"),
+            ("post", f"/api/v1/projects/{self.project_a1.id}/changes/"),
+            ("patch", f"/api/v1/projects/{self.project_a1.id}/changes/{self.change_a1.id}/"),
+            ("post", f"/api/v1/projects/{self.project_a1.id}/changes/{self.change_a1.id}/approve/"),
+            ("get", f"/api/v1/projects/{self.project_a1.id}/status/"),
+            ("post", f"/api/v1/projects/{self.project_a1.id}/files/pdf/"),
+            ("get", f"/api/v1/projects/{self.project_a1.id}/questions/export-pdf/"),
+        ]
+        for method, url in endpoints:
+            res = getattr(self.client, method)(url)
+            self.assertEqual(res.status_code, 401, f"Expected 401 for {method.upper()} {url}")
+
+    def test_user_b_gets_404_on_all_user_a_routes_including_unassigned_chats(self):
+        self.client.force_authenticate(user=self.user_b)
+
+        for chat in (self.chat_a_proj, self.chat_a_unassigned):
+            self.assertEqual(self.client.get(f"/api/v1/chats/{chat.id}/messages/").status_code, 404)
+            self.assertEqual(self.client.post(f"/api/v1/chats/{chat.id}/messages/", {"content": "hi"}, format="json").status_code, 404)
+            self.assertEqual(self.client.post(f"/api/v1/chats/{chat.id}/suggest-project/", {}, format="json").status_code, 404)
+            self.assertEqual(
+                self.client.post(
+                    f"/api/v1/chats/{chat.id}/assign-project/",
+                    {"project_id": str(self.project_b1.id), "confirm": True},
+                    format="json",
+                ).status_code,
+                404,
+            )
+
+        for method, url in (
+            ("get", f"/api/v1/projects/{self.project_a1.id}/"),
+            ("patch", f"/api/v1/projects/{self.project_a1.id}/"),
+            ("delete", f"/api/v1/projects/{self.project_a1.id}/"),
+            ("get", f"/api/v1/projects/{self.project_a1.id}/chats/"),
+            ("get", f"/api/v1/projects/{self.project_a1.id}/sources/"),
+            ("get", f"/api/v1/projects/{self.project_a1.id}/changes/"),
+            ("patch", f"/api/v1/projects/{self.project_a1.id}/changes/{self.change_a1.id}/"),
+            ("post", f"/api/v1/projects/{self.project_a1.id}/changes/{self.change_a1.id}/approve/"),
+            ("get", f"/api/v1/projects/{self.project_a1.id}/status/"),
+            ("post", f"/api/v1/projects/{self.project_a1.id}/files/pdf/"),
+            ("get", f"/api/v1/projects/{self.project_a1.id}/questions/export-pdf/"),
+        ):
+            self.assertEqual(getattr(self.client, method)(url).status_code, 404, f"Expected 404 for {url}")
+
+    def test_cross_user_chat_assign_is_blocked_both_directions(self):
+        # User A cannot assign their own chat to User B's project
+        self.client.force_authenticate(user=self.user_a)
+        res1 = self.client.post(
+            f"/api/v1/chats/{self.chat_a_unassigned.id}/assign-project/",
+            {"project_id": str(self.project_b1.id), "confirm": True},
+            format="json",
+        )
+        self.assertEqual(res1.status_code, 404)
+
+        # User A cannot assign User B's chat to User A's project
+        res2 = self.client.post(
+            f"/api/v1/chats/{self.chat_b_unassigned.id}/assign-project/",
+            {"project_id": str(self.project_a1.id), "confirm": True},
+            format="json",
+        )
+        self.assertEqual(res2.status_code, 404)
+
+    def test_project_scoped_helpers_block_cross_project_access_even_for_same_owner(self):
+        for fn, obj in (
+            (get_owned_source_or_404, self.source_a1),
+            (get_owned_point_or_404, self.point_a1),
+            (get_owned_question_or_404, self.question_a1),
+            (get_owned_brief_or_404, self.brief_a1),
+            (get_owned_change_or_404, self.change_a1),
+        ):
+            self.assertEqual(fn(self.user_a, self.project_a1, obj.id).id, obj.id)
+            with self.assertRaises(Http404):
+                fn(self.user_a, self.project_a2, obj.id)
+            with self.assertRaises(Http404):
+                fn(self.user_b, self.project_a1, obj.id)
+
+    def test_body_ids_must_belong_to_same_user_and_same_project(self):
+        self.client.force_authenticate(user=self.user_a)
+
+        # Change ID from project_a1 cannot be accessed under project_a2's URL
+        self.assertEqual(
+            self.client.patch(
+                f"/api/v1/projects/{self.project_a2.id}/changes/{self.change_a1.id}/",
+                {},
+                format="json",
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/projects/{self.project_a2.id}/changes/{self.change_a1.id}/approve/",
+                {},
+                format="json",
+            ).status_code,
+            404,
+        )
+
+        # base_brief_id or source_id from project_a1 rejected when sent in body for project_a2
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/projects/{self.project_a2.id}/changes/",
+                {"base_brief_id": str(self.brief_a1.id)},
+                format="json",
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/v1/projects/{self.project_a2.id}/changes/",
+                {"source_id": str(self.source_a1.id)},
+                format="json",
+            ).status_code,
+            404,
+        )
+
+    def test_spoofed_owner_and_project_id_in_body_are_ignored(self):
+        self.client.force_authenticate(user=self.user_a)
+        res = self.client.post(
+            "/api/v1/projects/",
+            {
+                "name": "Legit Project",
+                "project_type": "software",
+                "owner": str(self.user_b.id),
+                "owner_id": str(self.user_b.id),
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201)
+        created_project = Project.objects.get(id=res.json()["id"])
+        self.assertEqual(created_project.owner_id, self.user_a.id)
+
+        # Spoofed project_id in message body cannot override chat's project
+        msg_res = self.client.post(
+            f"/api/v1/chats/{self.chat_a_proj.id}/messages/",
+            {"content": "Hello", "project_id": str(self.project_a2.id)},
+            format="json",
+        )
+        self.assertEqual(msg_res.status_code, 201)
+        self.assertEqual(msg_res.json()["project_id"], str(self.project_a1.id))
+
+    def test_listing_one_project_never_returns_another_projects_data(self):
+        self.client.force_authenticate(user=self.user_a)
+        Source.objects.create(
+            owner=self.user_a, project=self.project_a2, raw_text="Portfolio site spec"
+        )
+        res = self.client.get(f"/api/v1/projects/{self.project_a1.id}/sources/")
+        self.assertEqual(res.status_code, 200)
+        texts = [item["raw_text"] for item in res.json()]
+        self.assertEqual(texts, ["Cake shop logo"])
+
