@@ -1,15 +1,89 @@
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.models import ProjectType, Source
 from core.permissions import get_owned_project_or_404, stub_response
+
+from .services import GeminiConfigError, GeminiServiceError, analyze_and_save_project
 
 
 class AnalyzeRequestView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Request analysis & quote gate", "Om (backend/ai)")
+        project = get_owned_project_or_404(request.user, project_id)
+        data = request.data if isinstance(request.data, dict) else {}
+
+        project_type = data.get("project_type") or project.project_type
+        if project_type not in ProjectType.values:
+            return Response(
+                {"detail": "Invalid project_type."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        source = None
+        source_id = data.get("source_id")
+        if source_id:
+            source = Source.objects.filter(id=source_id, project=project).first()
+            if source is None:
+                return Response(
+                    {"detail": "Source not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+        raw_text = data.get("raw_text")
+        if raw_text is None and source is not None:
+            raw_text = source.raw_text
+
+        if not isinstance(raw_text, str) or not raw_text.strip():
+            return Response(
+                {"detail": "raw_text is required and cannot be blank."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            score, points, conflicts = analyze_and_save_project(
+                project=project,
+                user=request.user,
+                raw_text=raw_text,
+                project_type=project_type,
+                source=source,
+            )
+        except GeminiConfigError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except GeminiServiceError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(
+            {
+                "project_id": str(project.id),
+                "completeness_score": score,
+                "points": [
+                    {
+                        "id": str(pt.id),
+                        "category": pt.category,
+                        "label": pt.label,
+                        "text": pt.text,
+                        "quote": pt.quote,
+                        "quote_verified": pt.quote_verified,
+                        "flagged": pt.flagged,
+                        "edited_by": pt.edited_by,
+                        "checklist_key": pt.checklist_key,
+                    }
+                    for pt in points
+                ],
+                "conflicts": conflicts,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class ProjectFitView(APIView):
