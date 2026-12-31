@@ -38,3 +38,40 @@ class PromiseFlag(BaseModel):
 
 class PromiseCheckResult(BaseModel):
     flags: list[PromiseFlag] = Field(default_factory=list)
+
+
+class ExtractedStringItem(BaseModel):
+    value: str
+    quote: str = ""
+
+
+class ExtractedRateType(BaseModel):
+    value: Literal["hourly", "deliverable"]
+    quote: str = ""
+
+
+class ExtractedDecimalValue(BaseModel):
+    value: float
+    quote: str = ""
+
+
+class ExtractedIntValue(BaseModel):
+    value: int
+    quote: str = ""
+
+
+class ExtractedCurrency(BaseModel):
+    value: str
+    quote: str = ""
+
+
+class ProfileParseExtraction(BaseModel):
+    skills: list[ExtractedStringItem] = Field(default_factory=list)
+    services: list[ExtractedStringItem] = Field(default_factory=list)
+    tools: list[ExtractedStringItem] = Field(default_factory=list)
+    rate_type: ExtractedRateType | None = None
+    hourly_rate: ExtractedDecimalValue | None = None
+    min_project_price: ExtractedDecimalValue | None = None
+    currency: ExtractedCurrency | None = None
+    weekly_available_hours: ExtractedIntValue | None = None
+
