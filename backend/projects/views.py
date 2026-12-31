@@ -8,12 +8,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.models import Chat, Message, Project, Source
+from core.models import Brief, Chat, Message, Project, Source
 from core.permissions import (
     get_owned_chat_or_404,
     get_owned_project_or_404,
-    stub_response,
 )
+from profiles.memory import suggest_project
 
 from .serializers import (
     AssignProjectSerializer,
@@ -22,6 +22,7 @@ from .serializers import (
     MessageSerializer,
     ProjectSerializer,
     SourceSerializer,
+    SuggestProjectSerializer,
 )
 
 logger = logging.getLogger(__name__)
@@ -164,11 +165,39 @@ class ProjectSourceListCreateView(APIView):
 
 
 class ChatSuggestProjectView(APIView):
+    """Suggest a matching project for a chat without moving it automatically."""
+
     permission_classes = [IsAuthenticated]
 
     def post(self, request, chat_id):
         get_owned_chat_or_404(request.user, chat_id)
-        return stub_response("Suggest project for chat", "Shourya (cross-chat memory)")
+        serializer = SuggestProjectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        message = serializer.validated_data["message"]
+
+        user_projects = list(Project.objects.filter(owner=request.user).order_by("-updated_at"))
+        latest_deliverables_by_project: dict = {}
+        for brief in (
+            Brief.objects.filter(owner=request.user, project__in=user_projects)
+            .order_by("project_id", "-version")
+        ):
+            if brief.project_id not in latest_deliverables_by_project:
+                deliverables = (brief.content or {}).get("deliverables") or []
+                latest_deliverables_by_project[brief.project_id] = deliverables
+
+        project_payloads = [
+            {
+                "id": str(proj.id),
+                "name": proj.name,
+                "client_name": proj.client_name,
+                "project_type": proj.project_type,
+                "deliverables": latest_deliverables_by_project.get(proj.id, []),
+            }
+            for proj in user_projects
+        ]
+
+        suggestion = suggest_project(message, project_payloads)
+        return Response(suggestion, status=status.HTTP_200_OK)
 
 
 class ChatAssignProjectView(APIView):
