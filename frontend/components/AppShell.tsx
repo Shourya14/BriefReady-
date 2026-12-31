@@ -91,6 +91,7 @@ export default function AppShell() {
     setShowNewProjectForm(false);
     setActiveProjectId(null);
     setActiveChatId(null);
+    setHighlightedQuote("");
   }, []);
 
   const loadChatsForProject = useCallback(async (projectId: string) => {
@@ -224,6 +225,7 @@ export default function AppShell() {
   async function handleSelectRealProject(project: ApiProject) {
     setActiveProjectId(project.id);
     setProjectType(project.project_type);
+    setHighlightedQuote("");
     setShowProfile(false);
     setMobileMenuOpen(false);
     setActionError(null);
@@ -258,6 +260,7 @@ export default function AppShell() {
       setChatsByProject((prev) => ({ ...prev, [created.id]: [] }));
       setActiveProjectId(created.id);
       setActiveChatId(null);
+      setHighlightedQuote("");
       setProjectType(created.project_type);
       setNewProjName("");
       setNewProjClient("");
@@ -337,15 +340,48 @@ export default function AppShell() {
   }
 
   function renderRightPanelContent() {
+    if (
+      isSignedIn &&
+      !activeProjectId &&
+      (activeTab === "request" || activeTab === "points" || activeTab === "fit")
+    ) {
+      return (
+        <div className="flex h-full items-center justify-center p-6 text-center">
+          <p className="text-sm text-slate-500">Select a project</p>
+        </div>
+      );
+    }
+
+    const panelProjectId = activeProjectId ?? undefined;
+    const panelKey = panelProjectId ?? "none";
+
     switch (activeTab) {
       case "request":
-        return <RequestPane highlightedQuote={highlightedQuote} />;
+        return (
+          <RequestPane
+            key={panelKey}
+            projectId={panelProjectId}
+            highlightedQuote={highlightedQuote}
+          />
+        );
       case "points":
-        return <PointsPane onSelectQuote={handleSelectQuote} />;
+        return (
+          <PointsPane
+            key={panelKey}
+            projectId={panelProjectId}
+            onSelectQuote={handleSelectQuote}
+          />
+        );
       case "questions":
         return <QuestionsPane />;
       case "fit":
-        return <FitPane />;
+        return (
+          <FitPane
+            key={panelKey}
+            projectId={panelProjectId}
+            onOpenQuestions={() => setActiveTab("questions")}
+          />
+        );
       case "brief":
         return <BriefPane />;
       case "changes":
