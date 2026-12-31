@@ -248,7 +248,9 @@ Reply `200 OK`:
 ```
 
 ### `POST /chats/{chat_id}/assign-project/`
-Request: `{ "project_id": "proj-001" }`. Reply `200 OK`: updated chat object.
+Request (requires explicit user confirmation):
+`{ "project_id": "proj-001", "confirm": true }`.
+Reply `200 OK`: updated chat object. Returns `400` if `confirm` is not `true` or if the chat already belongs to a different project.
 
 ---
 
