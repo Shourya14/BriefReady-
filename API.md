@@ -77,6 +77,9 @@ Reply `200 OK`:
 }
 ```
 
+> **Expanded `Profile` fields (database ready, not returned by the API until `ProfileSerializer` is updated):**
+> `headline`, `about`, `skill_items`, `languages`, `portfolio`, `experience`, `education`, `certificates`, `packages`, `time_zone`, `working_days`, `start_time`, `end_time`, `breaks` (all optional; see `CONNECT_LATER.md` for JSON shapes).
+
 ### `PUT /profiles/me/`
 Request: same fields as `GET /profiles/me/` (without `id`). Reply `200 OK`: updated profile.
 
