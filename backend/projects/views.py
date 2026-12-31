@@ -1,3 +1,7 @@
+import logging
+from pathlib import Path
+
+from django.conf import settings
 from django.db import transaction
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -14,10 +18,28 @@ from core.permissions import (
 from .serializers import (
     AssignProjectSerializer,
     ChatSerializer,
+    DeleteProjectSerializer,
     MessageSerializer,
     ProjectSerializer,
     SourceSerializer,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def _delete_project_files(file_paths: list[str], media_root: Path) -> None:
+    """Best-effort cleanup of stored files after DB deletion commits."""
+    for raw_path in file_paths:
+        try:
+            candidate = Path(raw_path)
+            if not candidate.is_absolute():
+                candidate = media_root / candidate
+            resolved = candidate.resolve()
+            if resolved != media_root and media_root in resolved.parents:
+                if resolved.exists():
+                    resolved.unlink()
+        except OSError:
+            logger.warning("Failed to delete orphaned project file: %s", raw_path, exc_info=True)
 
 
 class ProjectListCreateView(APIView):
@@ -49,8 +71,26 @@ class ProjectDetailView(APIView):
         return Response(serializer.data)
 
     def delete(self, request, project_id):
-        get_owned_project_or_404(request.user, project_id)
-        return stub_response("Delete project and files (Stage 5)", "Shridhar (backend/projects)")
+        project = get_owned_project_or_404(request.user, project_id)
+        serializer = DeleteProjectSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+
+        media_root = Path(getattr(settings, "MEDIA_ROOT", "") or (settings.BASE_DIR / "media")).resolve()
+
+        with transaction.atomic():
+            locked_project = Project.objects.select_for_update().get(
+                id=project.id, owner=request.user
+            )
+            file_paths = list(
+                Source.objects.filter(owner=request.user, project=locked_project)
+                .exclude(file_path="")
+                .values_list("file_path", flat=True)
+            )
+            locked_project.delete()
+            if file_paths:
+                transaction.on_commit(lambda: _delete_project_files(file_paths, media_root))
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class UnassignedChatListCreateView(APIView):

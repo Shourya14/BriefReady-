@@ -143,7 +143,9 @@ Reply `200 OK`: single project object.
 Request: subset of `name`, `client_name`, `project_type`, `status`. Reply `200 OK`.
 
 ### `DELETE /projects/{project_id}/`
-Reply `204 No Content` (deletes project and all its owned child records).
+Request (requires explicit user confirmation):
+`{ "confirm": true }`.
+Reply `204 No Content` (atomically deletes the project and all its owned chats, messages, sources, files, points, questions, briefs, changes, and tasks; returns `400` if `confirm` is not `true`).
 
 ### `GET /chats/` (stub — unassigned home chats)
 Reply `200 OK`:

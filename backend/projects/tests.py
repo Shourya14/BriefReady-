@@ -1,9 +1,25 @@
+from pathlib import Path
+import tempfile
 import uuid
+from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from core.models import AppUser, Chat, Message, Project, ProjectType, Source
+from core.models import (
+    AppUser,
+    Brief,
+    Change,
+    Chat,
+    Message,
+    Point,
+    Profile,
+    Project,
+    ProjectTask,
+    ProjectType,
+    Question,
+    Source,
+)
 
 
 class ProjectsStage1Tests(TestCase):
@@ -223,3 +239,149 @@ class ProjectsStage1Tests(TestCase):
             ).status_code,
             404,
         )
+
+    def test_delete_project_requires_confirmation_and_owner(self):
+        project = Project.objects.create(
+            owner=self.user_a,
+            name="Cake Shop Logo",
+            project_type=ProjectType.GRAPHIC_DESIGN,
+        )
+
+        # Missing confirm -> 400, project stays intact
+        no_confirm = self.client.delete(
+            f"/api/v1/projects/{project.id}/",
+            {},
+            format="json",
+        )
+        self.assertEqual(no_confirm.status_code, 400)
+        self.assertTrue(Project.objects.filter(id=project.id).exists())
+
+        # Another user -> 404, project stays intact
+        self.client.force_authenticate(user=self.user_b)
+        other_user = self.client.delete(
+            f"/api/v1/projects/{project.id}/",
+            {"confirm": True},
+            format="json",
+        )
+        self.assertEqual(other_user.status_code, 404)
+        self.assertTrue(Project.objects.filter(id=project.id).exists())
+
+    def test_delete_project_cascades_all_project_data_and_files_but_keeps_profile_and_other_projects(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                profile = Profile.objects.create(
+                    user=self.user_a,
+                    skills=["Logo design"],
+                )
+                target = Project.objects.create(
+                    owner=self.user_a,
+                    name="Cake Shop Logo",
+                    project_type=ProjectType.GRAPHIC_DESIGN,
+                )
+                other_project = Project.objects.create(
+                    owner=self.user_a,
+                    name="Portfolio Site",
+                    project_type=ProjectType.SOFTWARE,
+                )
+                other_source = Source.objects.create(
+                    owner=self.user_a,
+                    project=other_project,
+                    raw_text="Keep this project intact",
+                )
+
+                # Populate every project-owned table on target
+                chat = Chat.objects.create(owner=self.user_a, project=target, title="Main")
+                Message.objects.create(
+                    owner=self.user_a, chat=chat, project=target, role="user", content="Hello"
+                )
+                uploaded_file = Path(tmpdir) / "brief.pdf"
+                uploaded_file.write_bytes(b"%PDF-1.4\ntest")
+                src = Source.objects.create(
+                    owner=self.user_a,
+                    project=target,
+                    raw_text="Design a cake shop logo",
+                    file_name="brief.pdf",
+                    file_path="brief.pdf",
+                )
+                pt = Point.objects.create(
+                    owner=self.user_a, project=target, source=src, text="Logo"
+                )
+                Question.objects.create(
+                    owner=self.user_a, project=target, point=pt, text="Budget?"
+                )
+                agreed_brief = Brief.objects.create(
+                    owner=self.user_a,
+                    project=target,
+                    version=1,
+                    is_agreed=True,
+                    content={"goal": "Cake shop logo"},
+                )
+                Change.objects.create(
+                    owner=self.user_a,
+                    project=target,
+                    base_brief=agreed_brief,
+                    source=src,
+                    summary="Add menu card",
+                )
+                ProjectTask.objects.create(
+                    owner=self.user_a,
+                    project=target,
+                    brief=agreed_brief,
+                    title="Logo concept",
+                )
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    res = self.client.delete(
+                        f"/api/v1/projects/{target.id}/",
+                        {"confirm": True},
+                        format="json",
+                    )
+                self.assertEqual(res.status_code, 204)
+
+                # Target project and all child records + disk file are deleted
+                self.assertFalse(Project.objects.filter(id=target.id).exists())
+                self.assertEqual(Chat.objects.filter(project_id=target.id).count(), 0)
+                self.assertEqual(Message.objects.filter(project_id=target.id).count(), 0)
+                self.assertEqual(Source.objects.filter(project_id=target.id).count(), 0)
+                self.assertEqual(Point.objects.filter(project_id=target.id).count(), 0)
+                self.assertEqual(Question.objects.filter(project_id=target.id).count(), 0)
+                self.assertEqual(Brief.objects.filter(project_id=target.id).count(), 0)
+                self.assertEqual(Change.objects.filter(project_id=target.id).count(), 0)
+                self.assertEqual(ProjectTask.objects.filter(project_id=target.id).count(), 0)
+                self.assertFalse(uploaded_file.exists())
+
+                # User profile and other projects remain untouched
+                self.assertTrue(Profile.objects.filter(id=profile.id).exists())
+                self.assertTrue(Project.objects.filter(id=other_project.id).exists())
+                self.assertTrue(Source.objects.filter(id=other_source.id).exists())
+
+    def test_delete_project_logs_and_succeeds_if_file_cleanup_fails_after_commit(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                target = Project.objects.create(
+                    owner=self.user_a,
+                    name="Cake Shop Logo",
+                    project_type=ProjectType.GRAPHIC_DESIGN,
+                )
+                uploaded_file = Path(tmpdir) / "locked.pdf"
+                uploaded_file.write_bytes(b"%PDF-1.4\ntest")
+                Source.objects.create(
+                    owner=self.user_a,
+                    project=target,
+                    raw_text="Design a logo",
+                    file_name="locked.pdf",
+                    file_path="locked.pdf",
+                )
+
+                with self.assertLogs("projects.views", level="WARNING") as logs:
+                    with patch.object(Path, "unlink", side_effect=OSError("Disk error")):
+                        with self.captureOnCommitCallbacks(execute=True):
+                            res = self.client.delete(
+                                f"/api/v1/projects/{target.id}/",
+                                {"confirm": True},
+                                format="json",
+                            )
+
+                self.assertEqual(res.status_code, 204)
+                self.assertFalse(Project.objects.filter(id=target.id).exists())
+                self.assertTrue(any("locked.pdf" in msg for msg in logs.output))
