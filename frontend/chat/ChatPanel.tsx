@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Mic, Paperclip, Send } from "lucide-react";
 import { ACTION_MENU, PROJECT_TYPES, SAMPLE_MESSAGES } from "@/lib/sampleData";
-import type { ActionKey, ProjectType, TabKey } from "@/lib/types";
+import type { ActionKey, ChatMessage, ProjectType, TabKey } from "@/lib/types";
 
 interface ChatPanelProps {
   projectType: ProjectType;
@@ -23,18 +23,58 @@ export default function ChatPanel({
   const [draft, setDraft] = useState("");
   const [action, setAction] = useState<ActionKey>("analyse_request");
 
+  const [messages, setMessages] = useState<ChatMessage[]>(SAMPLE_MESSAGES);
+  const nextId = useRef(0);
+  const endRef = useRef<HTMLDivElement>(null);
+  const canSend = draft.trim().length > 0;
+
+  useEffect(() => {
+    // Keep the newest message in view, but do not scroll on first load.
+    if (nextId.current > 0) endRef.current?.scrollIntoView({ block: "end" });
+  }, [messages]);
+
+  function sendMessage() {
+    const content = draft.trim();
+    const chosen = ACTION_MENU.find((item) => item.value === action);
+    if (!content || !chosen) return;
+
+    const timestamp = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const id = ++nextId.current;
+
+    setMessages((current) => [
+      ...current,
+      { id: `local-${id}-user`, role: "user", content, timestamp },
+      {
+        id: `local-${id}-reply`,
+        role: "assistant",
+        content: `Sample reply (AI not connected yet): "${chosen.label}" results will appear in the ${chosen.opensTab} tab.`,
+        timestamp,
+      },
+    ]);
+    setDraft("");
+
+    // On small screens the panel covers the chat, so do not open it on Send.
+    if (window.innerWidth >= 1024) onActionSelect(chosen.opensTab);
+  }
+
   function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    const chosen = ACTION_MENU.find((item) => item.value === action);
-    if (chosen) {
-      onActionSelect(chosen.opensTab);
+    sendMessage();
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      sendMessage();
     }
-    setDraft("");
   }
 
   return (
     <div className="flex h-full flex-col">
-      {/* Sample chat thread */}
+      {/* Chat thread (starts with sample messages) */}
       <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto max-w-2xl space-y-4">
           <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -45,7 +85,7 @@ export default function ChatPanel({
             </span>
           </div>
 
-          {SAMPLE_MESSAGES.map((msg) => (
+          {messages.map((msg) => (
             <div
               key={msg.id}
               className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
@@ -57,7 +97,7 @@ export default function ChatPanel({
                     : "border border-slate-200 bg-white text-slate-800"
                 }`}
               >
-                <p>{msg.content}</p>
+                <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                 <p
                   className={`mt-1 text-[11px] ${
                     msg.role === "user" ? "text-slate-300" : "text-slate-400"
@@ -68,6 +108,7 @@ export default function ChatPanel({
               </div>
             </div>
           ))}
+          <div ref={endRef} />
         </div>
       </div>
 
@@ -114,7 +155,9 @@ export default function ChatPanel({
             <button
               type="button"
               title="Attach PDF or text file (coming soon)"
-              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              aria-label="Attach file (coming soon)"
+              disabled
+              className="disabled:opacity-40 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
             >
               <Paperclip className="h-4 w-4" />
             </button>
@@ -123,22 +166,28 @@ export default function ChatPanel({
               rows={2}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={handleKeyDown}
+              aria-label="Message"
               placeholder="Paste a client message or ask a question..."
-              className="max-h-32 flex-1 resize-none bg-transparent py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              className="max-h-32 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
             />
 
             <button
               type="button"
               title="Voice input (coming soon)"
-              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              aria-label="Voice input (coming soon)"
+              disabled
+              className="disabled:opacity-40 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
             >
               <Mic className="h-4 w-4" />
             </button>
 
             <button
               type="submit"
-              title="Send (opens selected tab in skeleton)"
-              className="rounded-xl bg-slate-900 p-2 text-white hover:bg-slate-800"
+              title="Send"
+              aria-label="Send"
+              disabled={!canSend}
+              className="disabled:cursor-not-allowed disabled:opacity-40 rounded-xl bg-slate-900 p-2 text-white hover:bg-slate-800"
             >
               <Send className="h-4 w-4" />
             </button>
@@ -148,3 +197,4 @@ export default function ChatPanel({
     </div>
   );
 }
+
