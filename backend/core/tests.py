@@ -1,5 +1,6 @@
 import datetime
 import uuid
+from unittest.mock import patch
 
 import jwt
 from django.core.exceptions import ValidationError
@@ -477,7 +478,17 @@ class Stage2OwnershipAndIsolationTests(TestCase):
 class Stage6EndToEndSmokeTest(TestCase):
     """End-to-end smoke test using test data only (no real Supabase or Gemini calls)."""
 
-    def test_full_shridhar_workflow_end_to_end(self):
+    @patch(
+        "changes.views.compare_message_with_agreed_brief",
+        return_value=[
+            {
+                "change_type": "added",
+                "summary": "Menu card design",
+                "quote": "Can you also do a menu card?",
+            }
+        ],
+    )
+    def test_full_shridhar_workflow_end_to_end(self, _mock_ai):
         client = APIClient()
         user = AppUser.objects.create(
             supabase_user_id=uuid.uuid4(),

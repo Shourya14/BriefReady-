@@ -1,9 +1,12 @@
 from decimal import Decimal
 import uuid
+from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from rest_framework.test import APIClient
+
+from ai.services import GeminiConfigError, GeminiServiceError
 
 from core.brief_versions import agree_brief, create_brief_version, update_draft_brief
 from core.models import (
@@ -67,7 +70,17 @@ class ChangesStage3Tests(TestCase):
         with self.assertRaises(ValidationError):
             update_draft_brief(v2, {"goal": "Should fail now"})
 
-    def test_detect_changes_with_raw_text_and_placeholder_notice(self):
+    @patch(
+        "changes.views.compare_message_with_agreed_brief",
+        return_value=[
+            {
+                "change_type": "added",
+                "summary": "Client requested a menu card.",
+                "quote": "Can you also do a menu card?",
+            }
+        ],
+    )
+    def test_detect_changes_with_raw_text_uses_ai_and_sets_is_placeholder_false(self, _mock_ai):
         res = self.client.post(
             f"/api/v1/projects/{self.project.id}/changes/",
             {"raw_text": "Can you also do a menu card?"},
@@ -75,15 +88,25 @@ class ChangesStage3Tests(TestCase):
         )
         self.assertEqual(res.status_code, 201)
         body = res.json()
-        self.assertTrue(body["is_placeholder"])
-        self.assertIn("Placeholder", body["placeholder_notice"])
+        self.assertFalse(body["is_placeholder"])
+        self.assertNotIn("placeholder_notice", body)
         self.assertEqual(len(body["changes"]), 1)
         chg = body["changes"][0]
         self.assertEqual(chg["change_type"], "added")
         self.assertEqual(chg["quote"], "Can you also do a menu card?")
-        self.assertIn("Placeholder", chg["summary"])
+        self.assertEqual(chg["summary"], "Client requested a menu card.")
 
-    def test_detect_changes_using_source_id_verifies_quote_against_saved_source(self):
+    @patch(
+        "changes.views.compare_message_with_agreed_brief",
+        return_value=[
+            {
+                "change_type": "removed",
+                "summary": "Client dropped the Social banner.",
+                "quote": "Please remove the Social banner from scope.",
+            }
+        ],
+    )
+    def test_detect_changes_using_source_id_verifies_quote_against_saved_source(self, _mock_ai):
         source = Source.objects.create(
             owner=self.user_a,
             project=self.project,
@@ -95,10 +118,66 @@ class ChangesStage3Tests(TestCase):
             format="json",
         )
         self.assertEqual(res.status_code, 201)
+        self.assertFalse(res.json()["is_placeholder"])
         chg = res.json()["changes"][0]
         self.assertEqual(chg["source_id"], str(source.id))
         self.assertEqual(chg["change_type"], "removed")
         self.assertEqual(chg["quote"], "Please remove the Social banner from scope.")
+
+    @patch("changes.views.compare_message_with_agreed_brief", return_value=[])
+    def test_detect_changes_returns_200_empty_list_when_no_changes_found(self, _mock_ai):
+        res = self.client.post(
+            f"/api/v1/projects/{self.project.id}/changes/",
+            {"raw_text": "Everything looks good, thanks!"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["changes"], [])
+        self.assertFalse(body["is_placeholder"])
+        self.assertIn("No changes found", body["detail"])
+
+    @patch(
+        "changes.views.compare_message_with_agreed_brief",
+        side_effect=GeminiConfigError("GEMINI_API_KEY is not configured."),
+    )
+    def test_gemini_config_error_returns_503_and_saves_nothing(self, _mock_ai):
+        res = self.client.post(
+            f"/api/v1/projects/{self.project.id}/changes/",
+            {"raw_text": "Add a menu card"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(Source.objects.filter(project=self.project).count(), 0)
+        self.assertEqual(Change.objects.filter(project=self.project).count(), 0)
+
+    @patch(
+        "changes.views.compare_message_with_agreed_brief",
+        side_effect=GeminiServiceError("AI change comparison service is temporarily unavailable."),
+    )
+    def test_gemini_service_error_returns_502_and_saves_nothing(self, _mock_ai):
+        res = self.client.post(
+            f"/api/v1/projects/{self.project.id}/changes/",
+            {"raw_text": "Add a menu card"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 502)
+        self.assertEqual(Source.objects.filter(project=self.project).count(), 0)
+        self.assertEqual(Change.objects.filter(project=self.project).count(), 0)
+
+    @patch(
+        "changes.views.compare_message_with_agreed_brief",
+        return_value=[{"change_type": "added", "summary": "Fake", "quote": "not in message"}],
+    )
+    def test_unverified_quote_from_ai_returns_502_and_saves_nothing(self, _mock_ai):
+        res = self.client.post(
+            f"/api/v1/projects/{self.project.id}/changes/",
+            {"raw_text": "Add a menu card"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 502)
+        self.assertEqual(Source.objects.filter(project=self.project).count(), 0)
+        self.assertEqual(Change.objects.filter(project=self.project).count(), 0)
 
     def test_detect_changes_requires_agreed_brief(self):
         other_project = Project.objects.create(
