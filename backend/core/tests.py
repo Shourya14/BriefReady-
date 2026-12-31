@@ -4,9 +4,11 @@ import uuid
 import jwt
 from django.core.exceptions import ValidationError
 from django.http import Http404
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
+from .brief_versions import create_brief_version
 from .models import (
     AppUser,
     Brief,
@@ -16,8 +18,10 @@ from .models import (
     MessageRole,
     Point,
     Project,
+    ProjectTask,
     ProjectType,
     Question,
+    QuestionPriority,
     Source,
 )
 from .permissions import (
@@ -462,4 +466,122 @@ class Stage2OwnershipAndIsolationTests(TestCase):
         self.assertEqual(res.status_code, 200)
         texts = [item["raw_text"] for item in res.json()]
         self.assertEqual(texts, ["Cake shop logo"])
+
+
+class Stage6EndToEndSmokeTest(TestCase):
+    """End-to-end smoke test using test data only (no real Supabase or Gemini calls)."""
+
+    def test_full_shridhar_workflow_end_to_end(self):
+        client = APIClient()
+        user = AppUser.objects.create(
+            supabase_user_id=uuid.uuid4(),
+            email="priya@example.com",
+            display_name="Priya Nair",
+        )
+        client.force_authenticate(user=user)
+
+        # 1. Create project
+        proj_res = client.post(
+            "/api/v1/projects/",
+            {
+                "name": "Cake Shop Logo",
+                "client_name": "Meera's Bakery",
+                "project_type": ProjectType.GRAPHIC_DESIGN,
+            },
+            format="json",
+        )
+        self.assertEqual(proj_res.status_code, 201)
+        project_id = proj_res.json()["id"]
+        project = Project.objects.get(id=project_id)
+
+        # 2. Create unassigned chat, add message, then confirm moving it to project
+        chat_res = client.post("/api/v1/chats/", {"title": "Initial request"}, format="json")
+        self.assertEqual(chat_res.status_code, 201)
+        chat_id = chat_res.json()["id"]
+
+        msg_res = client.post(
+            f"/api/v1/chats/{chat_id}/messages/",
+            {"content": "Design a simple, modern logo for my cake shop soon."},
+            format="json",
+        )
+        self.assertEqual(msg_res.status_code, 201)
+
+        assign_res = client.post(
+            f"/api/v1/chats/{chat_id}/assign-project/",
+            {"project_id": project_id, "confirm": True},
+            format="json",
+        )
+        self.assertEqual(assign_res.status_code, 200)
+
+        # 3. Import a .txt file source
+        txt_upload = SimpleUploadedFile(
+            "notes.txt",
+            b"Need it by 20 January, PNG is fine, budget INR 3000.",
+            content_type="text/plain",
+        )
+        upload_res = client.post(
+            f"/api/v1/projects/{project_id}/files/pdf/",
+            {"file": txt_upload},
+            format="multipart",
+        )
+        self.assertEqual(upload_res.status_code, 201)
+
+        # 4. Seed agreed brief v1 + saved question, then detect & approve a change into v2
+        create_brief_version(
+            user,
+            project,
+            {"goal": "Cake shop logo", "deliverables": ["Cake shop logo"]},
+            mark_agreed=True,
+        )
+        Question.objects.create(
+            owner=user,
+            project=project,
+            priority=QuestionPriority.PRICE_DEADLINE,
+            text="Confirm final budget (e.g. ₹3,000)?",
+        )
+
+        chg_res = client.post(
+            f"/api/v1/projects/{project_id}/changes/",
+            {"raw_text": "Can you also do a menu card?"},
+            format="json",
+        )
+        self.assertEqual(chg_res.status_code, 201)
+        change_id = chg_res.json()["changes"][0]["id"]
+
+        patch_chg = client.patch(
+            f"/api/v1/projects/{project_id}/changes/{change_id}/",
+            {"estimated_hours": "4.00", "estimated_charge": "4800.00"},
+            format="json",
+        )
+        self.assertEqual(patch_chg.status_code, 200)
+
+        approve_res = client.post(
+            f"/api/v1/projects/{project_id}/changes/{change_id}/approve/",
+            {},
+            format="json",
+        )
+        self.assertEqual(approve_res.status_code, 200)
+        self.assertEqual(approve_res.json()["new_brief_version"], 2)
+
+        # 5. Update task status & export questions PDF
+        task_res = client.patch(
+            f"/api/v1/projects/{project_id}/status/",
+            {"title": "Logo concept", "status": "in_progress"},
+            format="json",
+        )
+        self.assertEqual(task_res.status_code, 200)
+
+        pdf_res = client.get(f"/api/v1/projects/{project_id}/questions/export-pdf/")
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertTrue(pdf_res.content.startswith(b"%PDF-"))
+
+        # 6. Delete project cleanly
+        del_res = client.delete(
+            f"/api/v1/projects/{project_id}/",
+            {"confirm": True},
+            format="json",
+        )
+        self.assertEqual(del_res.status_code, 204)
+        self.assertFalse(Project.objects.filter(id=project_id).exists())
+        self.assertEqual(ProjectTask.objects.filter(project_id=project_id).count(), 0)
 

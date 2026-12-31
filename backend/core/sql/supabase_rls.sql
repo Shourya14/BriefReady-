@@ -7,9 +7,10 @@
 -- and written through the Django backend (which enforces owner checks in
 -- backend/core/permissions.py on every request).
 --
--- Enabling RLS on EVERY table in the public schema (including Django's auth,
--- admin, session, contenttype, and migration tables) with NO policies denies all
--- direct PostgREST / anon / authenticated client access by default.
+-- Enabling RLS on EVERY table in the public schema (all BriefReady tables
+-- including project_tasks, plus Django's auth, admin, session, contenttype,
+-- and migration tables) with NO policies denies all direct PostgREST / anon /
+-- authenticated client access by default.
 
 do $$
 declare

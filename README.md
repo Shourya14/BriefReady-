@@ -81,6 +81,61 @@ python manage.py check
 python manage.py test
 ```
 
+## Deployment Guide (Supabase + Render + Vercel)
+
+Follow these steps in order so every URL and key matches:
+
+### Step 1: Supabase (Database + Google Login)
+1. Create a project on [supabase.com](https://supabase.com).
+2. Go to **Project Settings → API** and copy:
+   - **Project URL** (`https://<YOUR_REF>.supabase.co`)
+   - **anon / public key**
+3. Go to **Project Settings → Database** and copy the Postgres **Connection string (URI)** (use the Transaction/Session pooler URI if IPv4 is needed).
+4. In **Authentication → Providers → Google**, enable Google and paste your Google Cloud OAuth Client ID and Client Secret (set the Google Cloud Authorized Redirect URI to `https://<YOUR_REF>.supabase.co/auth/v1/callback`).
+5. **Run migrations now** (from your laptop with `DATABASE_URL` set in `backend/.env`, or let Render run `build.sh` on first deploy):
+   ```powershell
+   cd backend
+   .venv\Scripts\Activate.ps1
+   python manage.py migrate
+   ```
+6. **Immediately after migrations finish**, open **Supabase → SQL Editor**, paste the entire contents of `backend/core/sql/supabase_rls.sql`, and click **Run**. This locks down all `public` tables (including `project_tasks` and Django's system tables) so direct client access is blocked.
+
+### Step 2: Render (Django Backend)
+1. Create a **New Web Service** on [render.com](https://render.com) connected to your GitHub repo.
+2. Set:
+   - **Root Directory:** `backend`
+   - **Build Command:** `./build.sh`
+   - **Start Command:** `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
+3. Add these **Environment Variables** on Render:
+   - `DJANGO_SECRET_KEY` = a long random secret string
+   - `DJANGO_DEBUG` = `False`
+   - `DJANGO_ALLOWED_HOSTS` = `<your-render-app>.onrender.com`
+   - `DATABASE_URL` = your Supabase Postgres URI from Step 1
+   - `SUPABASE_URL` = `https://<YOUR_REF>.supabase.co`
+   - `GEMINI_API_KEY` = Om's Gemini API key (backend only)
+   - `GEMINI_MODEL` = `gemini-3.8-flash`
+   - `CORS_ALLOWED_ORIGINS` = `http://localhost:3000` (update after Step 3 with your Vercel URL)
+   - `CSRF_TRUSTED_ORIGINS` = `https://<your-render-app>.onrender.com` (and add your Vercel URL after Step 3)
+4. Deploy and check `https://<your-render-app>.onrender.com/api/v1/health/`.
+
+### Step 3: Vercel (Next.js Frontend)
+1. Import the GitHub repo on [vercel.com](https://vercel.com) with **Root Directory** set to `frontend`.
+2. Add these **Environment Variables** on Vercel (public keys only — never add `GEMINI_API_KEY` or `DATABASE_URL`):
+   - `NEXT_PUBLIC_API_URL` = `https://<your-render-app>.onrender.com/api/v1`
+   - `NEXT_PUBLIC_SUPABASE_URL` = `https://<YOUR_REF>.supabase.co`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = your Supabase `anon` key
+3. Deploy and copy your live Vercel URL (`https://<your-app>.vercel.app`).
+
+### Step 4: Connect Redirect URLs & CORS
+1. In **Supabase → Authentication → URL Configuration**:
+   - **Site URL:** `https://<your-app>.vercel.app`
+   - **Redirect URLs:** add both:
+     - `http://localhost:3000/auth/callback`
+     - `https://<your-app>.vercel.app/auth/callback`
+2. In **Render → Environment Variables**, update:
+   - `CORS_ALLOWED_ORIGINS` = `https://<your-app>.vercel.app`
+   - `CSRF_TRUSTED_ORIGINS` = `https://<your-render-app>.onrender.com,https://<your-app>.vercel.app`
+
 ## Important Rules
 
 - Never commit `.env` or `.env.local` files or secret keys.
