@@ -1,9 +1,9 @@
-# BriefReady (Base Skeleton)
+# BriefReady
 
 Turn a vague client request into a brief you can trust.
 Built by **Team DEV-X** (MeetAndHack).
 
-> This repository is the **base skeleton** so all four team members can work in parallel. Screens currently use sample data from `API.md`, and feature endpoints return `501 Not Implemented` stubs until each owner builds their part.
+> BriefReady analyses client messages, ranks clarifying questions, checks freelancer fit, drafts versioned briefs with promise checking, and tracks scope changes.
 
 ## Folder Ownership
 
@@ -105,7 +105,7 @@ Follow these steps in order so every URL and key matches:
 2. Set:
    - **Root Directory:** `backend`
    - **Build Command:** `./build.sh`
-   - **Start Command:** `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
+   - **Start Command:** `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --timeout 60`
 3. Add these **Environment Variables** on Render:
    - `DJANGO_SECRET_KEY` = a long random secret string
    - `DJANGO_DEBUG` = `False`

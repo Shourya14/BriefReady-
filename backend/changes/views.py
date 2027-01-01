@@ -182,6 +182,8 @@ class ChangeApproveView(APIView):
         serializer = ChangeApproveSerializer(data=request.data or {})
         serializer.is_valid(raise_exception=True)
         updated_content = serializer.validated_data.get("updated_content")
+        target_field = (serializer.validated_data.get("target_field") or "").strip().lower()
+        target_index = serializer.validated_data.get("target_index")
 
         with transaction.atomic():
             # Lock the project row first so concurrent approvals number versions safely.
@@ -211,11 +213,40 @@ class ChangeApproveView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+            effective_updated_content = updated_content
+            if target_field and effective_updated_content is None:
+                effective_updated_content = dict(latest_agreed.content or {})
+                current_val = effective_updated_content.get(target_field)
+                c_type = (locked_change.change_type or "").lower()
+                if isinstance(current_val, list):
+                    items = list(current_val)
+                    if c_type == "added":
+                        items.append(locked_change.summary)
+                    elif c_type == "changed":
+                        if target_index is not None and 0 <= target_index < len(items):
+                            items[target_index] = locked_change.summary
+                        else:
+                            return Response(
+                                {"detail": "Provide a valid 'target_index' to replace one item in the list."},
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
+                    elif c_type == "removed":
+                        if target_index is not None and 0 <= target_index < len(items):
+                            del items[target_index]
+                        else:
+                            return Response(
+                                {"detail": "Provide a valid 'target_index' to remove one item from the list."},
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
+                    effective_updated_content[target_field] = items
+                else:
+                    effective_updated_content[target_field] = locked_change.summary
+
             try:
                 new_content = apply_approved_change_to_content(
                     latest_agreed.content,
                     locked_change,
-                    updated_content=updated_content,
+                    updated_content=effective_updated_content,
                 )
             except ChangeApprovalError as exc:
                 return Response(

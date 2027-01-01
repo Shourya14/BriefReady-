@@ -1003,10 +1003,17 @@ export default function AppShell() {
                   title="Delete project"
                   onClick={async () => {
                     if (!window.confirm(`Delete "${activeRealProject.name}" and all its files and data?`)) return;
-                    await apiFetch(`/projects/${encodeURIComponent(activeRealProject.id)}/`, { method: "DELETE" });
-                    setProjects((prev) => prev.filter((p) => p.id !== activeRealProject.id));
-                    setActiveProjectId(null);
-                    setActiveChatId(null);
+                    try {
+                      await apiFetch(`/projects/${encodeURIComponent(activeRealProject.id)}/`, {
+                        method: "DELETE",
+                        body: JSON.stringify({ confirm: true }),
+                      });
+                      setProjects((prev) => prev.filter((p) => p.id !== activeRealProject.id));
+                      setActiveProjectId(null);
+                      setActiveChatId(null);
+                    } catch (err) {
+                      window.alert(err instanceof Error ? err.message : "Failed to delete project.");
+                    }
                   }}
                   className="hidden items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:flex"
                 >

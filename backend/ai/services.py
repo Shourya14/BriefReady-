@@ -266,7 +266,7 @@ def call_gemini_analysis(raw_text: str, project_type: str) -> AnalysisResult:
                     contents = (
                         user_prompt
                         + '\n\nReturn ONLY valid JSON matching: '
-                        '{"points": [{"category": "deliverable"|"feature"|"constraint"|"deadline"|"budget"|"responsibility"|"style"|"context"|"other", '
+                        '{"points": [{"category": "deliverable"|"feature"|"constraint"|"deadline"|"budget"|"responsibility"|"context"|"other", '
                         '"label": "confirmed"|"unclear"|"missing", "text": "<point>", "quote": "<exact quote or empty>", "checklist_key": "<key>"}]}'
                     )
                 response = client.models.generate_content(
@@ -351,8 +351,7 @@ def _find_matching_ai_point(vp: VerifiedPointData, ai_points: list[Point]) -> tu
             ex_tokens = _content_tokens(existing.text)
             if vp_tokens and ex_tokens:
                 overlap = len(vp_tokens & ex_tokens) / len(vp_tokens | ex_tokens)
-                is_subset = vp_tokens.issubset(ex_tokens) or ex_tokens.issubset(vp_tokens)
-                if overlap >= 0.6 or is_subset:
+                if overlap >= 0.6:
                     return existing, False
 
         if same_ck:
@@ -397,6 +396,9 @@ def analyze_and_save_project(
 
             existing_ai, should_flag_new = _find_matching_ai_point(vp, ai_points)
             if existing_ai is not None:
+                if vp.label == PointLabel.MISSING and existing_ai.label != PointLabel.MISSING:
+                    # Never let a new "missing" result overwrite information we already have.
+                    continue
                 existing_ai.category = vp.category or PointCategory.OTHER
                 existing_ai.label = vp.label
                 existing_ai.text = vp.text
@@ -442,12 +444,20 @@ def analyze_and_save_project(
         project.completeness_score = score
         project.save(update_fields=["completeness_score", "updated_at"])
 
+    ai_conflicts = [c.strip() for c in (analysis.conflicts or []) if isinstance(c, str) and c.strip()]
+    local_conflicts = detect_request_conflicts(raw_text)
+    conflicts: list[str] = list(dict.fromkeys([*local_conflicts, *ai_conflicts]))
+    return score, all_points, conflicts
+
+
+def detect_request_conflicts(raw_text: str) -> list[str]:
+    """Detect obvious deadline vs heavy-scope conflicts directly in the client request."""
     conflicts: list[str] = []
-    combined_lower = " ".join(p.text.lower() for p in all_points if p.label != PointLabel.MISSING)
-    short_deadline = re.search(r"\b(?:in\s+[1-3]\s+days?|[1-3]\s+days?|tomorrow|asap|urgent)\b", combined_lower)
-    heavy_scope = re.search(r"\b(?:online\s+store|e-?commerce|full\s+website|mobile\s+app|dashboard)\b", combined_lower)
+    lower = (raw_text or "").lower()
+    short_deadline = re.search(r"\b(?:in\s+[1-3]\s+days?|[1-3]\s+days?|tomorrow|asap|urgent)\b", lower)
+    heavy_scope = re.search(r"\b(?:online\s+store|e-?commerce|full\s+website|mobile\s+app|dashboard)\b", lower)
     if short_deadline and heavy_scope:
         conflicts.append(
             f"Deadline risk: '{short_deadline.group(0)}' clashes with heavy scope ('{heavy_scope.group(0)}')."
         )
-    return score, all_points, conflicts
+    return conflicts
