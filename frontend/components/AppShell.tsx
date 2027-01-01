@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeft,
   Download,
   FolderPlus,
   LogIn,
@@ -11,11 +12,17 @@ import {
   Menu,
   MessageSquarePlus,
   PanelRight,
+  Plus,
   Search,
+  Trash2,
   User,
   X,
 } from "lucide-react";
 import ChatPanel from "@/chat/ChatPanel";
+import ProjectsBoard, {
+  mapApiProjectsToBoard,
+  mapSampleProjectsToBoard,
+} from "@/components/ProjectsBoard";
 import ProfilePanel from "@/profile/ProfilePanel";
 import BriefPane from "@/screens/BriefPane";
 import ChangesPane from "@/screens/ChangesPane";
@@ -37,6 +44,8 @@ import { PROJECT_TYPES, RIGHT_PANEL_TABS, SAMPLE_PROJECTS } from "@/lib/sampleDa
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import type { ApiChat, ApiProject, AuthUser, ProjectType, TabKey } from "@/lib/types";
 import { WorkspaceProvider } from "@/lib/workspaceContext";
+
+type ViewMode = "projects" | "workspace";
 
 export default function AppShell() {
   const router = useRouter();
@@ -64,6 +73,7 @@ export default function AppShell() {
   const [creatingChat, setCreatingChat] = useState(false);
 
   // Active selection & UI state
+  const [viewMode, setViewMode] = useState<ViewMode>("projects");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(SAMPLE_PROJECTS[0].id);
   const [activeChatId, setActiveChatId] = useState<string | null>(
     SAMPLE_PROJECTS[0].chats[0].id
@@ -227,6 +237,7 @@ export default function AppShell() {
     setProjectType(project.project_type);
     setHighlightedQuote("");
     setShowProfile(false);
+    setViewMode("workspace");
     setMobileMenuOpen(false);
     setActionError(null);
 
@@ -236,6 +247,26 @@ export default function AppShell() {
     } else {
       setActiveChatId(null);
       await loadChatsForProject(project.id);
+    }
+  }
+
+  async function handleOpenProjectFromBoard(projectId: string) {
+    if (isSignedIn) {
+      const target = projects.find((p) => p.id === projectId);
+      if (target) {
+        await handleSelectRealProject(target);
+      }
+      return;
+    }
+    const sample = SAMPLE_PROJECTS.find((p) => p.id === projectId);
+    if (sample) {
+      setActiveProjectId(sample.id);
+      setActiveChatId(sample.chats[0]?.id ?? null);
+      setProjectType(sample.project_type);
+      setHighlightedQuote("");
+      setShowProfile(false);
+      setViewMode("workspace");
+      setMobileMenuOpen(false);
     }
   }
 
@@ -266,6 +297,7 @@ export default function AppShell() {
       setNewProjClient("");
       setShowNewProjectForm(false);
       setShowProfile(false);
+      setViewMode("workspace");
       setMobileMenuOpen(false);
     } catch (err) {
       setActionError(
@@ -276,12 +308,18 @@ export default function AppShell() {
     }
   }
 
-  async function handleNewChat() {
-    if (!isSignedIn || creatingChat) return;
+  async function handleNewChat(forceUnassigned = false) {
+    if (!isSignedIn) {
+      setShowProfile(false);
+      setViewMode("workspace");
+      setMobileMenuOpen(false);
+      return;
+    }
+    if (creatingChat) return;
     setCreatingChat(true);
     setActionError(null);
     try {
-      if (activeProjectId) {
+      if (!forceUnassigned && activeProjectId) {
         const created = await createProjectChat(activeProjectId, "New chat");
         setChatsByProject((prev) => ({
           ...prev,
@@ -291,9 +329,11 @@ export default function AppShell() {
       } else {
         const created = await createUnassignedChat("New chat");
         setUnassignedChats((prev) => [created, ...prev]);
+        setActiveProjectId(null);
         setActiveChatId(created.id);
       }
       setShowProfile(false);
+      setViewMode("workspace");
       setMobileMenuOpen(false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not create chat.");
@@ -322,8 +362,10 @@ export default function AppShell() {
     PROJECT_TYPES.find((t) => t.value === projectType)?.label ?? "Other";
 
   const searchLower = search.toLowerCase();
-  const filteredSampleProjects = SAMPLE_PROJECTS.filter((p) =>
-    p.name.toLowerCase().includes(searchLower)
+  const filteredSampleProjects = SAMPLE_PROJECTS.filter(
+    (p) =>
+      p.name.toLowerCase().includes(searchLower) ||
+      p.client_name.toLowerCase().includes(searchLower)
   );
   const filteredRealProjects = projects.filter(
     (p) =>
@@ -334,9 +376,19 @@ export default function AppShell() {
     c.title.toLowerCase().includes(searchLower)
   );
 
+  const boardProjects = isSignedIn
+    ? mapApiProjectsToBoard(filteredRealProjects)
+    : mapSampleProjectsToBoard(filteredSampleProjects);
+
   function handleSelectQuote(quote: string) {
     setHighlightedQuote(quote);
     setActiveTab("request");
+  }
+
+  function openNewProjectModal() {
+    setActionError(null);
+    setShowNewProjectForm(true);
+    setMobileMenuOpen(false);
   }
 
   function renderRightPanelContent() {
@@ -347,7 +399,7 @@ export default function AppShell() {
     ) {
       return (
         <div className="flex h-full items-center justify-center p-6 text-center">
-          <p className="text-sm text-slate-500">Select a project</p>
+          <p className="text-sm text-on-surface-muted">Select a project</p>
         </div>
       );
     }
@@ -392,18 +444,24 @@ export default function AppShell() {
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-slate-900 text-slate-100">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <div>
-          <span className="text-base font-bold tracking-tight">BriefReady</span>
-          <p className="text-[11px] text-slate-400">
-            {isSignedIn ? "Connected workspace" : "Skeleton · sample data"}
-          </p>
-        </div>
+    <div className="flex h-full flex-col bg-frame-navy text-on-frame-navy">
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+        <button
+          type="button"
+          onClick={() => {
+            setShowProfile(false);
+            setViewMode("projects");
+            setMobileMenuOpen(false);
+          }}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-white/80 transition hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          All projects
+        </button>
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 lg:hidden"
+          className="rounded-lg p-1 text-white/70 hover:bg-white/10 lg:hidden"
           aria-label="Close sidebar"
         >
           <X className="h-5 w-5" />
@@ -415,15 +473,8 @@ export default function AppShell() {
           <button
             type="button"
             disabled={isSignedIn && creatingChat}
-            onClick={() => {
-              if (isSignedIn) {
-                handleNewChat();
-              } else {
-                setShowProfile(false);
-                setMobileMenuOpen(false);
-              }
-            }}
-            className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-2 py-2 text-xs font-medium hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => handleNewChat(false)}
+            className="flex items-center justify-center gap-1.5 rounded-full bg-white/10 px-2.5 py-2 text-xs font-medium text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <MessageSquarePlus className="h-3.5 w-3.5" />
             {creatingChat ? "Creating..." : "New chat"}
@@ -431,71 +482,13 @@ export default function AppShell() {
           <button
             type="button"
             disabled={isSignedIn && savingProject}
-            onClick={() => {
-              if (isSignedIn) {
-                setShowNewProjectForm((prev) => !prev);
-                setActionError(null);
-              }
-            }}
-            className="flex items-center justify-center gap-1.5 rounded-lg bg-[#d96b43] px-2 py-2 text-xs font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={openNewProjectModal}
+            className="flex items-center justify-center gap-1.5 rounded-full bg-primary px-2.5 py-2 text-xs font-semibold text-on-primary transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <FolderPlus className="h-3.5 w-3.5" />
             New project
           </button>
         </div>
-
-        {isSignedIn && showNewProjectForm && (
-          <form
-            onSubmit={handleCreateProject}
-            className="space-y-2 rounded-xl border border-slate-700 bg-slate-800/90 p-2.5"
-          >
-            <input
-              type="text"
-              value={newProjName}
-              onChange={(e) => setNewProjName(e.target.value)}
-              placeholder="Project name *"
-              disabled={savingProject}
-              className="w-full rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 text-xs text-white placeholder:text-slate-400 focus:outline-none"
-            />
-            <input
-              type="text"
-              value={newProjClient}
-              onChange={(e) => setNewProjClient(e.target.value)}
-              placeholder="Client name (optional)"
-              disabled={savingProject}
-              className="w-full rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 text-xs text-white placeholder:text-slate-400 focus:outline-none"
-            />
-            <select
-              value={newProjType}
-              onChange={(e) => setNewProjType(e.target.value as ProjectType)}
-              disabled={savingProject}
-              className="w-full rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 text-xs text-white focus:outline-none"
-            >
-              {PROJECT_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-            <div className="flex gap-1.5">
-              <button
-                type="submit"
-                disabled={savingProject}
-                className="flex-1 rounded-md bg-[#d96b43] py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {savingProject ? "Saving..." : "Save project"}
-              </button>
-              <button
-                type="button"
-                disabled={savingProject}
-                onClick={() => setShowNewProjectForm(false)}
-                className="rounded-md border border-slate-600 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-700"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
 
         {actionError && (
           <p className="rounded-lg bg-rose-950/70 px-2.5 py-1.5 text-[11px] text-rose-200">
@@ -504,13 +497,13 @@ export default function AppShell() {
         )}
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-white/50" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search projects..."
-            className="w-full rounded-lg border border-slate-700 bg-slate-800 py-1.5 pl-8 pr-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
+            className="w-full rounded-full border border-white/15 bg-white/5 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-white/50 focus:border-white/40 focus:outline-none"
           />
         </div>
       </div>
@@ -520,7 +513,7 @@ export default function AppShell() {
           <>
             {filteredUnassignedChats.length > 0 && (
               <div className="space-y-1">
-                <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">
                   Home chats
                 </p>
                 {filteredUnassignedChats.map((chat) => (
@@ -531,12 +524,13 @@ export default function AppShell() {
                       setActiveProjectId(null);
                       setActiveChatId(chat.id);
                       setShowProfile(false);
+                      setViewMode("workspace");
                       setMobileMenuOpen(false);
                     }}
-                    className={`block w-full truncate rounded px-2 py-1.5 text-left text-xs ${
+                    className={`block w-full truncate rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                       activeProjectId === null && activeChatId === chat.id
-                        ? "bg-slate-800 font-medium text-white"
-                        : "text-slate-300 hover:bg-slate-800/60"
+                        ? "bg-white/15 font-medium text-white"
+                        : "text-white/75 hover:bg-white/10"
                     }`}
                   >
                     {chat.title}
@@ -545,21 +539,21 @@ export default function AppShell() {
               </div>
             )}
 
-            <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">
               Projects
             </p>
 
             {loadingProjects && (
-              <p className="px-1 text-xs text-slate-400">Loading projects...</p>
+              <p className="px-1 text-xs text-white/60">Loading projects...</p>
             )}
 
             {!loadingProjects && projectsError && (
-              <div className="space-y-2 rounded-lg border border-rose-900/60 bg-rose-950/40 p-2.5 text-xs text-rose-200">
+              <div className="space-y-2 rounded-xl border border-rose-900/60 bg-rose-950/40 p-2.5 text-xs text-rose-200">
                 <p>{projectsError}</p>
                 <button
                   type="button"
                   onClick={loadSignedInSidebar}
-                  className="rounded bg-rose-900/70 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-800"
+                  className="rounded-full bg-rose-900/70 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-800"
                 >
                   Retry
                 </button>
@@ -567,7 +561,7 @@ export default function AppShell() {
             )}
 
             {!loadingProjects && !projectsError && filteredRealProjects.length === 0 && (
-              <p className="px-1 text-xs text-slate-400">
+              <p className="px-1 text-xs text-white/60">
                 {projects.length === 0
                   ? 'No projects yet. Click "New project" above to create one.'
                   : "No matching projects."}
@@ -583,27 +577,27 @@ export default function AppShell() {
                     <button
                       type="button"
                       onClick={() => handleSelectRealProject(project)}
-                      className={`w-full rounded-lg px-2.5 py-2 text-left text-sm transition ${
+                      className={`w-full rounded-xl px-2.5 py-2 text-left text-sm transition ${
                         project.id === activeProjectId
-                          ? "bg-slate-800 font-medium text-white"
-                          : "text-slate-300 hover:bg-slate-800/60"
+                          ? "bg-white/15 font-medium text-white"
+                          : "text-white/75 hover:bg-white/10"
                       }`}
                     >
                       <div className="truncate">{project.name}</div>
                       {project.client_name && (
-                        <div className="truncate text-[11px] text-slate-400">
+                        <div className="truncate text-[11px] text-white/55">
                           {project.client_name}
                         </div>
                       )}
                     </button>
                     {project.id === activeProjectId && (
-                      <div className="ml-3 space-y-0.5 border-l border-slate-800 pl-2">
+                      <div className="ml-3 space-y-0.5 border-l border-white/15 pl-2">
                         {loadingChatsFor === project.id ? (
-                          <p className="px-2 py-1 text-[11px] text-slate-500">
+                          <p className="px-2 py-1 text-[11px] text-white/50">
                             Loading chats...
                           </p>
                         ) : projectChats.length === 0 ? (
-                          <p className="px-2 py-1 text-[11px] text-slate-500">
+                          <p className="px-2 py-1 text-[11px] text-white/50">
                             No chats yet
                           </p>
                         ) : (
@@ -615,12 +609,13 @@ export default function AppShell() {
                                 setActiveProjectId(project.id);
                                 setActiveChatId(chat.id);
                                 setShowProfile(false);
+                                setViewMode("workspace");
                                 setMobileMenuOpen(false);
                               }}
-                              className={`block w-full truncate rounded px-2 py-1 text-left text-xs ${
+                              className={`block w-full truncate rounded-lg px-2 py-1 text-left text-xs transition ${
                                 activeChatId === chat.id
-                                  ? "bg-slate-800/80 font-medium text-white"
-                                  : "text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
+                                  ? "bg-white/15 font-medium text-white"
+                                  : "text-white/65 hover:bg-white/10 hover:text-white"
                               }`}
                             >
                               {chat.title}
@@ -635,7 +630,7 @@ export default function AppShell() {
           </>
         ) : (
           <>
-            <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">
               Projects
             </p>
             {filteredSampleProjects.map((project) => (
@@ -647,18 +642,19 @@ export default function AppShell() {
                     setActiveChatId(project.chats[0]?.id ?? null);
                     setProjectType(project.project_type);
                     setShowProfile(false);
+                    setViewMode("workspace");
                     setMobileMenuOpen(false);
                   }}
-                  className={`w-full rounded-lg px-2.5 py-2 text-left text-sm transition ${
+                  className={`w-full rounded-xl px-2.5 py-2 text-left text-sm transition ${
                     project.id === activeProjectId
-                      ? "bg-slate-800 font-medium text-white"
-                      : "text-slate-300 hover:bg-slate-800/60"
+                      ? "bg-white/15 font-medium text-white"
+                      : "text-white/75 hover:bg-white/10"
                   }`}
                 >
                   <div>{project.name}</div>
-                  <div className="text-[11px] text-slate-400">{project.client_name}</div>
+                  <div className="text-[11px] text-white/55">{project.client_name}</div>
                 </button>
-                <div className="ml-3 space-y-0.5 border-l border-slate-800 pl-2">
+                <div className="ml-3 space-y-0.5 border-l border-white/15 pl-2">
                   {project.chats.map((chat) => (
                     <button
                       key={chat.id}
@@ -667,9 +663,14 @@ export default function AppShell() {
                         setActiveProjectId(project.id);
                         setActiveChatId(chat.id);
                         setShowProfile(false);
+                        setViewMode("workspace");
                         setMobileMenuOpen(false);
                       }}
-                      className="block w-full truncate rounded px-2 py-1 text-left text-xs text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
+                      className={`block w-full truncate rounded-lg px-2 py-1 text-left text-xs transition ${
+                        activeChatId === chat.id
+                          ? "bg-white/15 font-medium text-white"
+                          : "text-white/65 hover:bg-white/10 hover:text-white"
+                      }`}
                     >
                       {chat.title}
                     </button>
@@ -681,17 +682,17 @@ export default function AppShell() {
         )}
       </nav>
 
-      <div className="space-y-1 border-t border-slate-800 p-3">
+      <div className="space-y-1.5 border-t border-white/10 p-3">
         <button
           type="button"
           onClick={() => {
             setShowProfile((prev) => !prev);
             setMobileMenuOpen(false);
           }}
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-slate-200 hover:bg-slate-800"
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-white/85 hover:bg-white/10"
         >
           <User className="h-4 w-4" />
-          Profile (sample)
+          Profile
         </button>
 
         {authError && (
@@ -701,7 +702,7 @@ export default function AppShell() {
         )}
 
         {authUser ? (
-          <div className="space-y-1.5 rounded-lg bg-slate-800/70 p-2.5">
+          <div className="space-y-1.5 rounded-xl bg-white/10 p-2.5">
             <div className="flex items-center gap-2">
               {authUser.avatar_url ? (
                 <img
@@ -710,7 +711,7 @@ export default function AppShell() {
                   className="h-7 w-7 rounded-full object-cover"
                 />
               ) : (
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-700 text-xs font-semibold text-white">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">
                   {(authUser.display_name || authUser.email || "U")[0].toUpperCase()}
                 </div>
               )}
@@ -718,14 +719,14 @@ export default function AppShell() {
                 <p className="truncate text-xs font-medium text-white">
                   {authUser.display_name}
                 </p>
-                <p className="truncate text-[11px] text-slate-400">{authUser.email}</p>
+                <p className="truncate text-[11px] text-white/60">{authUser.email}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
-              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-700 px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-1.5 rounded-full border border-white/20 px-2 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
             >
               <LogOut className="h-3.5 w-3.5" />
               {signingOut ? "Signing out..." : "Sign out"}
@@ -734,7 +735,7 @@ export default function AppShell() {
         ) : (
           <Link
             href="/login"
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-slate-300 hover:bg-slate-800"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-white/85 hover:bg-white/10"
           >
             <LogIn className="h-4 w-4" />
             Sign in with Google
@@ -745,31 +746,31 @@ export default function AppShell() {
   );
 
   const rightPanelContent = (
-    <div className="flex h-full flex-col bg-white">
-      <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2 lg:hidden">
-        <span className="text-sm font-semibold text-slate-900">
+    <div className="flex h-full flex-col bg-surface-card">
+      <div className="flex items-center justify-between border-b border-outline px-3 py-2 lg:hidden">
+        <span className="font-headline text-lg text-on-surface">
           {activeHeaderTitle}
         </span>
         <button
           type="button"
           onClick={() => setMobilePanelOpen(false)}
-          className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+          className="rounded-lg p-1 text-on-surface-muted hover:bg-surface-panel"
           aria-label="Close panel"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 px-2 py-2">
+      <div className="flex gap-1 overflow-x-auto border-b border-outline px-2 py-2">
         {RIGHT_PANEL_TABS.map((tab) => (
           <button
             key={tab.key}
             type="button"
             onClick={() => setActiveTab(tab.key)}
-            className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${
               activeTab === tab.key
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:bg-slate-100"
+                ? "bg-frame-navy text-on-frame-navy"
+                : "text-on-surface-muted hover:bg-surface-panel hover:text-on-surface"
             }`}
           >
             {tab.label}
@@ -781,6 +782,8 @@ export default function AppShell() {
     </div>
   );
 
+  const isProjectsActive = !showProfile;
+
   return (
     <WorkspaceProvider
       value={{
@@ -790,138 +793,442 @@ export default function AppShell() {
         authUser,
       }}
     >
-      <div className="flex h-screen overflow-hidden bg-slate-50">
-        {/* Desktop sidebar */}
-        <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
+      <div className="flex h-screen flex-col overflow-hidden bg-surface text-on-surface">
+        {/* Global Stitch Top Navigation Bar */}
+        <header className="w-full shrink-0 border-b border-outline bg-surface">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+            {/* Left: Mobile Menu (in workspace), Brand & Primary Nav */}
+            <div className="flex items-center gap-4 sm:gap-8">
+              {viewMode === "workspace" && !showProfile && (
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(true)}
+                  className="rounded-lg p-1.5 text-on-surface-muted hover:bg-surface-panel lg:hidden"
+                  aria-label="Open menu"
+                >
+                  <Menu className="h-5 w-5" />
+                </button>
+              )}
 
-        {/* Mobile sidebar drawer */}
-        {mobileMenuOpen && (
-          <div className="fixed inset-0 z-40 flex lg:hidden">
-            <div className="w-72 max-w-[85vw]">{sidebarContent}</div>
-            <button
-              type="button"
-              aria-label="Dismiss sidebar"
-              className="flex-1 bg-black/40"
-              onClick={() => setMobileMenuOpen(false)}
-            />
+              <button
+                type="button"
+                onClick={() => {
+                  setShowProfile(false);
+                  setViewMode("projects");
+                }}
+                className="flex cursor-pointer items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+              >
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full bg-primary"
+                  aria-hidden="true"
+                />
+                <span className="font-headline text-2xl text-on-surface">
+                  BriefReady
+                </span>
+              </button>
+
+              <nav aria-label="Primary" className="flex items-center gap-4 sm:gap-6">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfile(false);
+                    setViewMode("projects");
+                  }}
+                  aria-current={isProjectsActive ? "page" : undefined}
+                  className={`relative cursor-pointer py-1 text-sm font-semibold transition-colors ${
+                    isProjectsActive
+                      ? "text-on-surface"
+                      : "text-on-surface-muted hover:text-on-surface"
+                  }`}
+                >
+                  Projects
+                  {isProjectsActive && (
+                    <span
+                      className="absolute -bottom-1 left-0 right-0 h-0.5 rounded-full bg-primary"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowProfile(true)}
+                  aria-current={showProfile ? "page" : undefined}
+                  className={`relative cursor-pointer py-1 text-sm font-semibold transition-colors ${
+                    showProfile
+                      ? "text-on-surface"
+                      : "text-on-surface-muted hover:text-on-surface"
+                  }`}
+                >
+                  Profile
+                  {showProfile && (
+                    <span
+                      className="absolute -bottom-1 left-0 right-0 h-0.5 rounded-full bg-primary"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              </nav>
+            </div>
+
+            {/* Right: Auth status + Primary New project CTA */}
+            <div className="flex items-center gap-2 sm:gap-3">
+              {authUser ? (
+                <div className="flex items-center gap-2">
+                  <div className="hidden items-center gap-2 rounded-full border border-outline bg-surface-card py-1 pl-1.5 pr-3 sm:flex">
+                    {authUser.avatar_url ? (
+                      <img
+                        src={authUser.avatar_url}
+                        alt={authUser.display_name}
+                        className="h-6 w-6 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-6 w-6 items-center justify-center rounded-full bg-frame-navy text-[11px] font-semibold text-white">
+                        {(authUser.display_name || authUser.email || "U")[0].toUpperCase()}
+                      </div>
+                    )}
+                    <span className="max-w-[120px] truncate text-xs font-medium text-on-surface">
+                      {authUser.display_name || authUser.email}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    disabled={signingOut}
+                    title="Sign out"
+                    className="inline-flex items-center gap-1 rounded-full border border-outline bg-surface-card px-3 py-1.5 text-xs font-medium text-on-surface-muted transition hover:bg-surface-panel hover:text-on-surface disabled:opacity-50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">
+                      {signingOut ? "Signing out..." : "Sign out"}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-outline bg-surface-card px-3 py-1.5 text-xs font-medium text-on-surface transition hover:bg-surface-panel"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Sign in</span>
+                </Link>
+              )}
+
+              <button
+                type="button"
+                disabled={isSignedIn && savingProject}
+                onClick={openNewProjectModal}
+                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary transition hover:bg-primary-hover active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 sm:px-5 sm:text-sm"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span className="sm:hidden">New</span>
+                <span className="hidden sm:inline">New project</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Body: Profile | Projects Board | Workspace */}
+        {showProfile ? (
+          <div className="flex-1 overflow-y-auto bg-surface px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+            <div className="mx-auto max-w-[1000px] rounded-3xl bg-frame-navy p-3 sm:p-5 lg:p-7">
+              <div className="rounded-2xl border border-outline bg-surface p-5 sm:p-8">
+                <ProfilePanel onClose={() => setShowProfile(false)} />
+              </div>
+            </div>
+          </div>
+        ) : viewMode === "projects" ? (
+          <ProjectsBoard
+            isSignedIn={isSignedIn}
+            projects={boardProjects}
+            unassignedChats={filteredUnassignedChats}
+            loading={loadingProjects}
+            error={projectsError}
+            search={search}
+            onSearchChange={setSearch}
+            onOpenProject={handleOpenProjectFromBoard}
+            onOpenHomeChat={(chatId) => {
+              setActiveProjectId(null);
+              setActiveChatId(chatId);
+              setShowProfile(false);
+              setViewMode("workspace");
+            }}
+            onNewProject={openNewProjectModal}
+            onNewChat={() => handleNewChat(true)}
+            onRetry={loadSignedInSidebar}
+            creatingChat={creatingChat}
+          />
+        ) : (
+          <div className="flex min-h-0 flex-1 bg-frame-navy p-2 sm:p-3 lg:p-4">
+            <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-outline bg-surface">
+              {/* Desktop sidebar */}
+              <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
+
+              {/* Mobile sidebar drawer */}
+              {mobileMenuOpen && (
+                <div className="fixed inset-0 z-40 flex lg:hidden">
+                  <div className="w-72 max-w-[85vw]">{sidebarContent}</div>
+                  <button
+                    type="button"
+                    aria-label="Dismiss sidebar"
+                    className="flex-1 bg-black/40"
+                    onClick={() => setMobileMenuOpen(false)}
+                  />
+                </div>
+              )}
+
+              {/* Main workspace area */}
+              <div className="flex min-w-0 flex-1 flex-col">
+                {/* Workspace sub-header */}
+                <div className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-outline bg-surface px-3 sm:px-4">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("projects")}
+                      className="inline-flex items-center gap-1 rounded-full border border-outline bg-surface-card px-2.5 py-1 text-xs font-medium text-on-surface-muted hover:bg-surface-panel hover:text-on-surface lg:hidden"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      Projects
+                    </button>
+                    <h1 className="truncate font-headline text-xl text-on-surface sm:text-2xl">
+                      {activeHeaderTitle}
+                    </h1>
+                    <span className="hidden rounded-full bg-surface-panel px-2.5 py-0.5 text-xs font-medium text-on-surface-muted sm:inline-block">
+                      {activeTypeLabel}
+                    </span>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="rounded-full bg-accent-mint px-2.5 py-1 text-xs font-semibold tabular-nums text-on-surface">
+                      {activeCompleteness}% ready
+                    </span>
+                    <button
+                      type="button"
+                      title="Export project brief"
+                      onClick={async () => {
+                        if (!isSignedIn || !activeRealProject?.id) return;
+                        try {
+                          const [pts, brs] = await Promise.all([
+                            apiFetch(
+                              `/projects/${encodeURIComponent(activeRealProject.id)}/points/`
+                            ),
+                            apiFetch(
+                              `/projects/${encodeURIComponent(activeRealProject.id)}/briefs/`
+                            ),
+                          ]);
+                          const blob = new Blob(
+                            [
+                              JSON.stringify(
+                                { project: activeRealProject, points: pts, briefs: brs },
+                                null,
+                                2
+                              ),
+                            ],
+                            { type: "application/json" }
+                          );
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `${activeRealProject.name
+                            .replace(/\s+/g, "-")
+                            .toLowerCase()}-export.json`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="flex items-center gap-1 rounded-full border border-outline bg-surface-card px-2 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-panel sm:px-2.5"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Export</span>
+                    </button>
+                    {isSignedIn && activeRealProject?.id && (
+                      <button
+                        type="button"
+                        title="Delete project"
+                        onClick={async () => {
+                          if (
+                            !window.confirm(
+                              `Delete "${activeRealProject.name}" and all its files and data?`
+                            )
+                          )
+                            return;
+                          await apiFetch(
+                            `/projects/${encodeURIComponent(activeRealProject.id)}/`,
+                            {
+                              method: "DELETE",
+                              body: JSON.stringify({ confirm: true }),
+                            }
+                          );
+                          setProjects((prev) =>
+                            prev.filter((p) => p.id !== activeRealProject.id)
+                          );
+                          setActiveProjectId(null);
+                          setActiveChatId(null);
+                          setViewMode("projects");
+                        }}
+                        className="flex items-center gap-1 rounded-full border border-outline bg-accent-peach px-2 py-1.5 text-xs font-medium text-on-surface hover:opacity-90 sm:px-2.5"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Delete</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setMobilePanelOpen(true)}
+                      className="flex items-center gap-1 rounded-full bg-frame-navy px-3 py-1.5 text-xs font-medium text-on-frame-navy lg:hidden"
+                      aria-label="Open project panel"
+                    >
+                      <PanelRight className="h-3.5 w-3.5" />
+                      Details
+                    </button>
+                  </div>
+                </div>
+
+                {/* Centre chat + Desktop right panel */}
+                <div className="flex min-h-0 flex-1">
+                  <main className="min-w-0 flex-1 bg-surface">
+                    <ChatPanel
+                      projectId={activeProjectId}
+                      projectType={projectType}
+                      onProjectTypeChange={setProjectType}
+                      onActionSelect={(tab) => {
+                        setActiveTab(tab);
+                        if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                          setMobilePanelOpen(true);
+                        }
+                      }}
+                    />
+                  </main>
+
+                  <aside className="hidden w-[380px] shrink-0 border-l border-outline xl:w-[420px] lg:block">
+                    {rightPanelContent}
+                  </aside>
+                </div>
+              </div>
+
+              {/* Mobile full-screen right panel */}
+              {mobilePanelOpen && (
+                <div className="fixed inset-0 z-50 lg:hidden">{rightPanelContent}</div>
+              )}
+            </div>
           </div>
         )}
 
-        {/* Main area */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Top bar */}
-          <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-4">
-            <div className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
-                aria-label="Open menu"
-              >
-                <Menu className="h-5 w-5" />
-              </button>
-              <h1 className="truncate text-sm font-semibold text-slate-900 sm:text-base">
-                {activeHeaderTitle}
-              </h1>
-              <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600 sm:inline-block">
-                {activeTypeLabel}
-              </span>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
-                Completeness: {activeCompleteness}%
-              </span>
-              <button
-                type="button"
-                title="Export project brief"
-                onClick={async () => {
-                  if (!isSignedIn || !activeRealProject?.id) return;
-                  try {
-                    const [pts, brs] = await Promise.all([
-                      apiFetch(`/projects/${encodeURIComponent(activeRealProject.id)}/points/`),
-                      apiFetch(`/projects/${encodeURIComponent(activeRealProject.id)}/briefs/`),
-                    ]);
-                    const blob = new Blob(
-                      [JSON.stringify({ project: activeRealProject, points: pts, briefs: brs }, null, 2)],
-                      { type: "application/json" }
-                    );
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = `${activeRealProject.name.replace(/\s+/g, "-").toLowerCase()}-export.json`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  } catch {
-                    // ignore
-                  }
-                }}
-                className="hidden items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:flex"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Export
-              </button>
-              {isSignedIn && activeRealProject?.id && (
+        {/* New Project Modal */}
+        {showNewProjectForm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-md rounded-2xl border border-outline bg-surface-card p-6 shadow-xl">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="font-headline text-2xl text-on-surface">
+                  New project
+                </h2>
                 <button
                   type="button"
-                  title="Delete project"
-                  onClick={async () => {
-                    if (!window.confirm(`Delete "${activeRealProject.name}" and all its files and data?`)) return;
-                    await apiFetch(`/projects/${encodeURIComponent(activeRealProject.id)}/`, { method: "DELETE" });
-                    setProjects((prev) => prev.filter((p) => p.id !== activeRealProject.id));
-                    setActiveProjectId(null);
-                    setActiveChatId(null);
-                  }}
-                  className="hidden items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:flex"
+                  onClick={() => setShowNewProjectForm(false)}
+                  className="rounded-lg p-1 text-on-surface-muted hover:bg-surface-panel"
+                  aria-label="Close modal"
                 >
-                  Delete
+                  <X className="h-5 w-5" />
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setMobilePanelOpen(true)}
-                className="flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white lg:hidden"
-                aria-label="Open project panel"
-              >
-                <PanelRight className="h-3.5 w-3.5" />
-                Details
-              </button>
-            </div>
-          </header>
+              </div>
 
-          {/* Centre chat + Desktop right panel */}
-          <div className="flex min-h-0 flex-1">
-            <main className="min-w-0 flex-1">
-              {showProfile ? (
-                <div className="h-full overflow-y-auto p-4 sm:p-6">
-                  <div className="mx-auto max-w-2xl">
-                    <ProfilePanel onClose={() => setShowProfile(false)} />
+              {!isSignedIn ? (
+                <div className="space-y-4">
+                  <p className="text-sm text-on-surface-muted">
+                    Sign in with Google to create and save your own projects.
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowNewProjectForm(false)}
+                      className="rounded-full border border-outline px-4 py-2 text-xs font-medium text-on-surface hover:bg-surface-panel"
+                    >
+                      Cancel
+                    </button>
+                    <Link
+                      href="/login"
+                      className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+                    >
+                      Sign in with Google
+                    </Link>
                   </div>
                 </div>
               ) : (
-                <ChatPanel
-                  projectId={activeProjectId}
-                  projectType={projectType}
-                  onProjectTypeChange={setProjectType}
-                  onActionSelect={(tab) => {
-                    setActiveTab(tab);
-                    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-                      setMobilePanelOpen(true);
-                    }
-                  }}
-                />
+                <form onSubmit={handleCreateProject} className="space-y-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-on-surface">
+                      Project name *
+                    </label>
+                    <input
+                      type="text"
+                      value={newProjName}
+                      onChange={(e) => setNewProjName(e.target.value)}
+                      placeholder="e.g. Cake Shop Logo"
+                      disabled={savingProject}
+                      autoFocus
+                      className="w-full rounded-xl border border-outline bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-on-surface">
+                      Client name (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={newProjClient}
+                      onChange={(e) => setNewProjClient(e.target.value)}
+                      placeholder="e.g. Meera's Bakery"
+                      disabled={savingProject}
+                      className="w-full rounded-xl border border-outline bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-on-surface">
+                      Project type
+                    </label>
+                    <select
+                      value={newProjType}
+                      onChange={(e) => setNewProjType(e.target.value as ProjectType)}
+                      disabled={savingProject}
+                      className="w-full rounded-xl border border-outline bg-surface px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                    >
+                      {PROJECT_TYPES.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {actionError && (
+                    <p className="rounded-xl bg-accent-peach px-3 py-2 text-xs text-on-surface">
+                      {actionError}
+                    </p>
+                  )}
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      disabled={savingProject}
+                      onClick={() => setShowNewProjectForm(false)}
+                      className="rounded-full border border-outline px-4 py-2 text-xs font-medium text-on-surface hover:bg-surface-panel"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingProject}
+                      className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-50"
+                    >
+                      {savingProject ? "Saving..." : "Save project"}
+                    </button>
+                  </div>
+                </form>
               )}
-            </main>
-
-            <aside className="hidden w-[380px] shrink-0 border-l border-slate-200 xl:w-[420px] lg:block">
-              {rightPanelContent}
-            </aside>
+            </div>
           </div>
-        </div>
-
-        {/* Mobile full-screen right panel */}
-        {mobilePanelOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden">{rightPanelContent}</div>
         )}
       </div>
     </WorkspaceProvider>

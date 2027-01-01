@@ -31,45 +31,55 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-6">
-          <div className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white">
-            BriefReady
+    <main className="flex min-h-screen items-center justify-center bg-surface p-4 sm:p-8">
+      <div className="w-full max-w-md rounded-3xl bg-frame-navy p-4 sm:p-6">
+        <div className="rounded-2xl border border-outline bg-surface p-6 sm:p-8">
+          <div className="mb-6">
+            <div className="inline-flex items-center gap-2">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-primary" aria-hidden="true" />
+              <span className="font-headline text-2xl text-on-surface">BriefReady</span>
+            </div>
+            <h1 className="mt-4 font-display text-3xl text-on-surface sm:text-4xl">
+              Sign in to BriefReady
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-on-surface-muted">
+              Use your Google account via Supabase to keep your projects and briefs private.
+            </p>
           </div>
-          <h1 className="mt-4 text-2xl font-bold text-slate-900">Sign in to BriefReady</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Use your Google account via Supabase to keep your projects and briefs private.
-          </p>
-        </div>
 
-        {!configured && (
-          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            <strong>Setup needed:</strong> Supabase keys are not set in{" "}
-            <code className="rounded bg-amber-100 px-1">frontend/.env.local</code> yet. You can
-            still explore the skeleton workspace with sample data.
+          {!configured && (
+            <div className="mb-4 rounded-xl border border-outline bg-accent-butter p-3.5 text-xs leading-relaxed text-on-surface">
+              <strong>Setup needed:</strong> Supabase keys are not set in{" "}
+              <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px]">
+                frontend/.env.local
+              </code>{" "}
+              yet. You can still explore the workspace with sample data.
+            </div>
+          )}
+
+          {error && (
+            <div className="mb-4 rounded-xl border border-outline bg-accent-peach p-3.5 text-xs text-on-surface">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={loading || !configured}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-on-primary transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loading ? "Redirecting to Google..." : "Continue with Google"}
+          </button>
+
+          <div className="mt-5 text-center">
+            <Link
+              href="/"
+              className="text-sm font-medium text-on-surface-muted transition hover:text-on-surface"
+            >
+              Back to workspace
+            </Link>
           </div>
-        )}
-
-        {error && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-            {error}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleGoogleSignIn}
-          disabled={loading || !configured}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
-        >
-          {loading ? "Redirecting to Google..." : "Continue with Google"}
-        </button>
-
-        <div className="mt-5 text-center">
-          <Link href="/" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-            Back to workspace skeleton
-          </Link>
         </div>
       </div>
     </main>
