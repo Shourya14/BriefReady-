@@ -47,6 +47,9 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
   const [brief, setBrief] = useState<BriefData | null>(() =>
     isSignedIn ? null : SAMPLE_BRIEF
   );
+  const [allVersions, setAllVersions] = useState<BriefData[]>(() =>
+    isSignedIn ? [] : [SAMPLE_BRIEF]
+  );
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,8 +77,9 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
       const list = await apiFetch<BriefData[]>(
         `/projects/${encodeURIComponent(projectId)}/briefs/`
       );
-      const latest = Array.isArray(list) && list.length > 0 ? list[0] : null;
-      setBrief(latest);
+      const items = Array.isArray(list) ? list : [];
+      setAllVersions(items);
+      setBrief(items.length > 0 ? items[0] : null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load brief.");
     } finally {
@@ -362,6 +366,47 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {allVersions.length > 0 && (
+            <div className="border-t border-[#E3DDD3] pt-3">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="font-display text-base text-[#1C1E26]">
+                  Version history
+                </p>
+                <span className="text-[11px] text-[#525666]">
+                  {allVersions.length} version{allVersions.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              <ul className="space-y-1.5">
+                {allVersions.map((v) => {
+                  const vAgreed = Boolean(v.is_agreed || v.status === "agreed");
+                  const selected = brief?.version === v.version;
+                  return (
+                    <li key={v.id ?? v.version}>
+                      <button
+                        type="button"
+                        onClick={() => setBrief(v)}
+                        className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                          selected
+                            ? vAgreed
+                              ? "border-[#C9C0B2] bg-[#DFF2EA] text-[#1C1E26]"
+                              : "border-[#C24926] bg-[#F5F1EA] text-[#1C1E26]"
+                            : "border-[#E3DDD3] bg-[#FAF8F4] text-[#525666] hover:bg-[#F5F1EA]"
+                        }`}
+                      >
+                        <span className="font-semibold">
+                          v{v.version} · {vAgreed ? "Agreed & locked" : "Draft"}
+                        </span>
+                        <span className="text-[10px]">
+                          {selected ? "Viewing" : "Open"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           )}
 
