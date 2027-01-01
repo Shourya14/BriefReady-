@@ -115,11 +115,20 @@ export default function ChangesPane({ projectId }: ChangesPaneProps) {
     }
   }
 
+  const revisionsDone = changes.filter(
+    (c) => (c.approval_status ?? c.status ?? "pending") === "approved"
+  ).length;
+
   return (
     <div className="space-y-4">
-      <h3 className="text-sm font-semibold text-slate-800">
-        Scope &amp; Change Requests
-      </h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-800">
+          Scope &amp; Change Requests
+        </h3>
+        <span className="rounded-full border border-[#E3DDD3] bg-[#F5F1EA] px-2.5 py-0.5 text-[11px] font-semibold text-[#1C1E26] tabular-nums">
+          Revisions done: {revisionsDone}
+        </span>
+      </div>
 
       {isSignedIn && projectId && (
         <form onSubmit={handleCheckChanges} className="space-y-2">

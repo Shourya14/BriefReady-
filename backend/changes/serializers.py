@@ -49,9 +49,21 @@ class ChangeUpdateSerializer(serializers.ModelSerializer):
         fields = ["change_type", "summary", "estimated_hours", "estimated_charge", "approval_status"]
 
 
+ALLOWED_TARGET_FIELDS = (
+    "goal",
+    "deliverables",
+    "deadline",
+    "price",
+    "revisions",
+    "done_tests",
+    "open_points",
+)
+
+
 class ChangeApproveSerializer(serializers.Serializer):
     updated_content = serializers.DictField(required=False)
-    target_field = serializers.CharField(required=False, allow_blank=True, max_length=64)
+    target_field = serializers.ChoiceField(choices=ALLOWED_TARGET_FIELDS, required=False, allow_blank=True)
+    target_index = serializers.IntegerField(required=False, min_value=0)
 
 
 class ProjectTaskSerializer(serializers.ModelSerializer):
