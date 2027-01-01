@@ -1051,24 +1051,26 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
     : [];
 
   return (
-    <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-outline pb-4">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-slate-900">Freelancer Profile</h2>
-          <p className="text-xs text-slate-500">
-            Shared across all your projects for Fit checks. Fill by hand, or paste
-            Upwork/Fiverr text to review first.
+          <h2 className="font-display text-3xl text-on-surface sm:text-4xl">
+            Studio profile
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-on-surface-muted sm:text-sm">
+            BriefReady uses your skills, rates, and weekly availability to check
+            whether incoming client requests are a good fit.
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {viewMode === "sample_readonly" && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-900">
+            <span className="inline-flex items-center gap-1 rounded-full bg-accent-butter px-2.5 py-0.5 text-[11px] font-semibold text-on-surface">
               Sample (read-only)
             </span>
           )}
           {viewMode === "local_only" && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-900">
+            <span className="inline-flex items-center gap-1 rounded-full bg-accent-butter px-2.5 py-0.5 text-[11px] font-semibold text-on-surface">
               <HardDrive className="h-3 w-3" />
               Saved in this browser only
             </span>
@@ -1083,7 +1085,7 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
                   setReloadTick((t) => t + 1);
                 }
               }}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-full border border-outline bg-surface-card px-3 py-1 text-xs font-medium text-on-surface hover:bg-surface-panel"
             >
               Retry
             </button>
@@ -1099,7 +1101,7 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
                   "Blank form ready. Your edits here will be saved in this browser only until you sign in."
                 );
               }}
-              className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800"
+              className="rounded-full bg-frame-navy px-3 py-1 text-xs font-semibold text-on-frame-navy hover:opacity-90"
             >
               Start blank
             </button>
@@ -1108,7 +1110,7 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
+              className="rounded-full border border-outline bg-surface-card px-3 py-1 text-xs font-medium text-on-surface-muted hover:bg-surface-panel hover:text-on-surface"
             >
               Close
             </button>
@@ -1118,7 +1120,7 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
 
       {/* Loading banner */}
       {loading && (
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        <div className="flex items-center gap-2 rounded-2xl border border-outline bg-surface-card px-3.5 py-2.5 text-xs text-on-surface-muted">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading profile...
         </div>
@@ -1128,28 +1130,28 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
       {!loading && loadNotice && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900"
+          className="flex items-start gap-2 rounded-2xl border border-outline bg-accent-butter px-3.5 py-2.5 text-xs text-on-surface"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <span>{loadNotice}</span>
         </div>
       )}
 
       {/* Paste profile text (optional) */}
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+      <section className="space-y-3 rounded-2xl border border-outline bg-surface-panel/70 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <ClipboardPaste className="h-4 w-4 text-slate-700" />
-            <h3 className="text-sm font-semibold text-slate-900">
+            <ClipboardPaste className="h-4 w-4 text-primary" />
+            <h3 className="font-headline text-lg text-on-surface">
               Paste profile text (optional)
             </h3>
           </div>
-          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 ring-1 ring-slate-200">
+          <span className="rounded-full border border-outline bg-surface-card px-2.5 py-0.5 text-[10px] font-semibold text-on-surface-muted">
             Sample reader
           </span>
         </div>
 
-        <p className="text-xs text-slate-600">
+        <p className="text-xs leading-relaxed text-on-surface-muted">
           Copy your own text from Upwork, Fiverr, or your CV and paste it below. Missing
           details stay empty. Nothing is fetched from external sites or saved
           automatically.
@@ -1160,7 +1162,7 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
           value={pastedText}
           onChange={(e) => setPastedText(e.target.value)}
           placeholder="Paste your profile headline, about, skills (multi-line or comma-separated), rates, languages, packages, schedule..."
-          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
+          className="w-full rounded-xl border border-outline bg-surface-card px-3 py-2 text-xs text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:outline-none"
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1168,7 +1170,7 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
             type="button"
             disabled={parsingProfile || !pastedText.trim()}
             onClick={handleReadPastedText}
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="rounded-full bg-frame-navy px-3.5 py-1.5 text-xs font-semibold text-on-frame-navy transition hover:opacity-90 disabled:opacity-50"
           >
             {parsingProfile
               ? "Reading with AI..."
@@ -1182,26 +1184,26 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
               setPastedText(SAMPLE_PASTED_PROFILE_TEXT);
               setAppliedNotice("");
             }}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            className="rounded-full border border-outline bg-surface-card px-3.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-panel"
           >
             Insert sample text
           </button>
         </div>
 
         {appliedNotice && (
-          <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+          <p className="rounded-xl border border-outline bg-accent-mint px-3 py-2 text-xs text-on-surface">
             {appliedNotice}
           </p>
         )}
 
         {/* Side-by-side review & edit */}
         {parseResult && (
-          <div className="space-y-3 rounded-xl border border-slate-300 bg-white p-3">
+          <div className="space-y-3 rounded-2xl border border-outline bg-surface-card p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-slate-900">
+              <p className="text-xs font-semibold text-on-surface">
                 Review extracted details before applying
               </p>
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-900">
+              <span className="rounded-full bg-accent-butter px-2.5 py-0.5 text-[10px] font-semibold text-on-surface">
                 Sample
               </span>
             </div>
@@ -2745,19 +2747,22 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {hasBrowserCopy ? (
-            <button
-              type="button"
-              onClick={handleClearBrowserCopy}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Clear browser copy
-            </button>
-          ) : (
-            <span />
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline pt-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs text-on-surface-muted">
+              Used automatically on all new Fit reports.
+            </span>
+            {hasBrowserCopy && (
+              <button
+                type="button"
+                onClick={handleClearBrowserCopy}
+                className="inline-flex items-center gap-1 rounded-full border border-outline bg-surface-card px-3 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-panel"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Clear browser copy
+              </button>
+            )}
+          </div>
 
           <button
             type="submit"
@@ -2766,7 +2771,7 @@ export default function ProfilePanel({ onClose, userId }: ProfilePanelProps) {
               viewMode === "sample_readonly" ||
               offlineConflictProfile !== null
             }
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-xs font-semibold text-on-primary transition hover:bg-primary-hover disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

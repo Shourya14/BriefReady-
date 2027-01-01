@@ -13,10 +13,11 @@ interface QuestionsPaneProps {
 }
 
 const PRIORITY_COLORS: Record<string, string> = {
-  price: "bg-rose-50 text-rose-700 border-rose-200",
-  deadline: "bg-amber-50 text-amber-800 border-amber-200",
-  scope: "bg-blue-50 text-blue-700 border-blue-200",
-  style: "bg-slate-100 text-slate-700 border-slate-200",
+  price: "bg-accent-peach text-on-surface",
+  price_deadline: "bg-accent-peach text-on-surface",
+  deadline: "bg-accent-butter text-on-surface",
+  scope: "bg-accent-blue text-on-surface",
+  style: "bg-surface-panel text-on-surface-muted",
 };
 
 export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
@@ -165,8 +166,8 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800">
-          Ranked Client Questions
+        <h3 className="font-headline text-xl text-on-surface">
+          Ranked questions
         </h3>
         <div className="flex flex-wrap items-center gap-1.5">
           {isSignedIn && projectId && (
@@ -174,7 +175,7 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
               type="button"
               onClick={handleGenerate}
               disabled={generating}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-full bg-frame-navy px-3 py-1 text-xs font-semibold text-on-frame-navy transition hover:opacity-90 disabled:opacity-50"
             >
               {generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
               Generate
@@ -184,9 +185,9 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
             type="button"
             onClick={handleCopyAll}
             disabled={questions.length === 0}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded-full border border-outline bg-surface-card px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-panel disabled:opacity-40"
           >
-            {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+            {copied ? <Check className="h-3 w-3 text-emerald-700" /> : <Copy className="h-3 w-3" />}
             {copied ? "Copied" : "Copy"}
           </button>
           {isSignedIn && projectId && (
@@ -194,7 +195,7 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
               type="button"
               onClick={handleDownloadPdf}
               disabled={questions.length === 0}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-full border border-outline bg-surface-card px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-panel disabled:opacity-40"
             >
               <Download className="h-3 w-3" />
               PDF
@@ -204,20 +205,20 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+        <div className="rounded-xl border border-outline bg-accent-peach px-3 py-2 text-xs text-on-surface">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="flex items-center gap-2 py-6 text-xs text-slate-500">
+        <div className="flex items-center gap-2 py-6 text-xs text-on-surface-muted">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading questions...
         </div>
       ) : questions.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+        <div className="rounded-2xl border border-dashed border-outline-strong bg-surface-panel/60 p-5 text-center text-xs text-on-surface-muted">
           {isSignedIn
             ? "No questions yet. Analyse a client request or click Generate."
-            : "Sign in to generate and answer questions."}
+            : "No sample questions for this project."}
         </div>
       ) : (
         <div className="space-y-3">
@@ -226,18 +227,18 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
             return (
             <div
               key={q.id}
-              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs"
+              className="paper-card rounded-2xl border border-outline bg-surface-card p-3.5"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span
-                  className={`rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${
-                    PRIORITY_COLORS[cat] ?? PRIORITY_COLORS.style
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                    PRIORITY_COLORS[cat] ?? PRIORITY_COLORS[q.priority] ?? PRIORITY_COLORS.style
                   }`}
                 >
-                  #{q.priority} · {cat}
+                  {q.priority.replace("_", " ")} · {cat}
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] capitalize text-slate-400">
+                  <span className="text-[11px] capitalize text-on-surface-muted">
                     {q.status}
                   </span>
                   {isSignedIn && (
@@ -247,7 +248,7 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
                         setEditingId(q.id);
                         setEditDraft(q.text);
                       }}
-                      className="text-slate-400 hover:text-slate-700"
+                      className="text-on-surface-muted hover:text-on-surface"
                       title="Edit question"
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -262,32 +263,32 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
                     value={editDraft}
                     onChange={(e) => setEditDraft(e.target.value)}
                     rows={2}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-800"
+                    className="w-full rounded-xl border border-outline bg-surface px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
                   />
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => handleSaveEdit(q)}
                       disabled={savingId === q.id}
-                      className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white"
+                      className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-on-primary hover:bg-primary-hover"
                     >
                       Save
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingId(null)}
-                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-600"
+                      className="rounded-full border border-outline px-3 py-1 text-xs text-on-surface hover:bg-surface-panel"
                     >
                       Cancel
                     </button>
                   </div>
                 </div>
               ) : (
-                <p className="mt-2 text-sm text-slate-800">{q.text}</p>
+                <p className="mt-2 text-sm leading-relaxed text-on-surface">{q.text}</p>
               )}
 
               {isSignedIn && (
-                <div className="mt-2.5 flex gap-2">
+                <div className="mt-2.5 flex flex-wrap gap-2">
                   <input
                     type="text"
                     placeholder="Paste client's answer..."
@@ -295,13 +296,13 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
                     onChange={(e) =>
                       setAnswerDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
                     }
-                    className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-400"
+                    className="min-w-0 flex-1 rounded-xl border border-outline bg-surface px-3 py-1.5 text-xs text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => handleSaveAnswer(q)}
                     disabled={savingId === q.id}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    className="shrink-0 rounded-full border border-outline bg-surface-panel px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface"
                   >
                     Save Answer
                   </button>

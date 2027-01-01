@@ -392,20 +392,20 @@ export default function ChatPanel({
               </div>
             </div>
           ))}
-          {!isSignedIn && showSuggestion && (
+          {!isSignedIn && !projectId && showSuggestion && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-medium text-slate-500">
+              <p className="text-[11px] font-medium text-on-surface-muted">
                 Sample project suggestion — sign in to match against your real projects.
               </p>
               <ProjectSuggestionBox onDismiss={() => setShowSuggestion(false)} />
             </div>
           )}
-          {!isSignedIn && !showSuggestion && (
+          {!isSignedIn && !projectId && !showSuggestion && (
             <div>
               <button
                 type="button"
                 onClick={() => setShowSuggestion(true)}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                className="rounded-full border border-outline bg-surface-card px-3 py-1.5 text-[11px] font-medium text-on-surface-muted hover:bg-surface-panel"
               >
                 Show project suggestion (sample)
               </button>
