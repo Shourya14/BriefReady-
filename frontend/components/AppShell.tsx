@@ -1012,7 +1012,7 @@ export default function AppShell() {
                       setActiveProjectId(null);
                       setActiveChatId(null);
                     } catch (err) {
-                      window.alert(err instanceof Error ? err.message : "Failed to delete project.");
+                      window.alert(err instanceof Error ? err.message : "Could not delete project.");
                     }
                   }}
                   className="hidden items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:flex"

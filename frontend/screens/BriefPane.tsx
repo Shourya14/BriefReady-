@@ -59,12 +59,7 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
   const [deadlineDraft, setDeadlineDraft] = useState("");
   const [priceDraft, setPriceDraft] = useState("");
   const [promiseDraft, setPromiseDraft] = useState("");
-  const [promiseResult, setPromiseResult] = useState<{
-    safe?: boolean;
-    flags?: Array<{ phrase: string; reason: string }>;
-    flagged_promises?: string[];
-    warnings?: string[];
-  } | null>(null);
+  const [promiseResult, setPromiseResult] = useState<{ flags: { phrase: string; reason: string }[] } | null>(null);
   const [checkingPromise, setCheckingPromise] = useState(false);
 
   const loadBrief = useCallback(async () => {
@@ -445,12 +440,7 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
                     setError(null);
                     setPromiseResult(null);
                     try {
-                      const res = await apiFetch<{
-                        safe?: boolean;
-                        flags?: Array<{ phrase: string; reason: string }>;
-                        flagged_promises?: string[];
-                        warnings?: string[];
-                      }>(
+                      const res = await apiFetch<{ flags: { phrase: string; reason: string }[] }>(
                         `/projects/${encodeURIComponent(projectId)}/promise-check/`,
                         { method: "POST", body: JSON.stringify({ draft_reply: promiseDraft.trim() }) }
                       );
@@ -467,25 +457,15 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
                   {checkingPromise ? "Checking..." : "Check Promises"}
                 </button>
                 {promiseResult && (
-                  <div
-                    className={`rounded-lg border p-2.5 text-xs ${
-                      Array.isArray(promiseResult.flags) && promiseResult.flags.length === 0
-                        ? "border-emerald-200 bg-[#DFF2EA] text-[#1C1E26]"
-                        : "border-[#E3DDD3] bg-[#FEF4D8] text-[#1C1E26]"
-                    }`}
-                  >
-                    {Array.isArray(promiseResult.flags) && promiseResult.flags.length > 0 ? (
+                  <div className="rounded-lg border border-[#E3DDD3] bg-[#FEF4D8] p-2.5 text-xs text-[#1C1E26]">
+                    {promiseResult.flags.length ? (
                       <ul className="list-disc space-y-1 pl-4">
                         {promiseResult.flags.map((f, i) => (
-                          <li key={i}>
-                            <strong>&ldquo;{f.phrase}&rdquo;</strong> — {f.reason}
-                          </li>
+                          <li key={i}><strong>{f.phrase}</strong>: {f.reason}</li>
                         ))}
                       </ul>
-                    ) : Array.isArray(promiseResult.flags) && promiseResult.flags.length === 0 ? (
-                      <p className="text-[#1C1E26]">No risky promises detected against the brief.</p>
                     ) : (
-                      <p className="text-[#1C1E26]">Unable to verify promises — please try again.</p>
+                      <p className="text-emerald-800">No risky promises detected against the brief.</p>
                     )}
                   </div>
                 )}
