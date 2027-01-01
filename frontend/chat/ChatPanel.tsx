@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Paperclip, Send, X } from "lucide-react";
 import ProjectSuggestionBox from "@/workspace/ProjectSuggestionBox";
 import { apiFetch } from "@/lib/api";
-import { ACTION_MENU, PROJECT_TYPES, SAMPLE_MESSAGES } from "@/lib/sampleData";
+import {
+  ACTION_MENU,
+  PROJECT_TYPES,
+  SAMPLE_MESSAGES,
+  SAMPLE_MESSAGES_BY_PROJECT,
+} from "@/lib/sampleData";
 import { useWorkspace } from "@/lib/workspaceContext";
 import type { ActionKey, ChatMessage, ProjectType, TabKey } from "@/lib/types";
 
@@ -53,7 +58,9 @@ export default function ChatPanel({
   const [action, setAction] = useState<ActionKey>("analyse_request");
 
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    isSignedIn ? [] : SAMPLE_MESSAGES
+    isSignedIn
+      ? []
+      : SAMPLE_MESSAGES_BY_PROJECT[projectId ?? ""] ?? SAMPLE_MESSAGES
   );
   const [isSending, setIsSending] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -75,13 +82,16 @@ export default function ChatPanel({
 
   useEffect(() => {
     if (!isSignedIn) {
-      setMessages(SAMPLE_MESSAGES);
+      setMessages(
+        SAMPLE_MESSAGES_BY_PROJECT[projectId ?? ""] ?? SAMPLE_MESSAGES
+      );
       return;
     }
     if (!activeChatId) {
       setMessages([]);
       return;
     }
+    setMessages([]);
     let cancelled = false;
     apiFetch<Array<{ id: string; role: "user" | "assistant"; content: string; created_at?: string }>>(
       `/chats/${encodeURIComponent(activeChatId)}/messages/`
@@ -108,7 +118,7 @@ export default function ChatPanel({
     return () => {
       cancelled = true;
     };
-  }, [activeChatId, isSignedIn]);
+  }, [activeChatId, isSignedIn, projectId]);
 
   useEffect(() => {
     // Keep the newest message in view, but do not scroll on first load.
@@ -382,20 +392,20 @@ export default function ChatPanel({
               </div>
             </div>
           ))}
-          {!isSignedIn && showSuggestion && (
+          {!isSignedIn && !projectId && showSuggestion && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-medium text-slate-500">
+              <p className="text-[11px] font-medium text-on-surface-muted">
                 Sample project suggestion — sign in to match against your real projects.
               </p>
               <ProjectSuggestionBox onDismiss={() => setShowSuggestion(false)} />
             </div>
           )}
-          {!isSignedIn && !showSuggestion && (
+          {!isSignedIn && !projectId && !showSuggestion && (
             <div>
               <button
                 type="button"
                 onClick={() => setShowSuggestion(true)}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                className="rounded-full border border-outline bg-surface-card px-3 py-1.5 text-[11px] font-medium text-on-surface-muted hover:bg-surface-panel"
               >
                 Show project suggestion (sample)
               </button>

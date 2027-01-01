@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useWorkspace } from "@/lib/workspaceContext";
 import {
   DEFAULT_WORKSPACE_PROJECT_ID,
   getWorkspaceSample,
@@ -61,11 +62,12 @@ export default function RequestPane({
   projectId,
   highlightedQuote = "",
 }: RequestPaneProps) {
+  const { isSignedIn } = useWorkspace();
   const [sampleProjectId, setSampleProjectId] = useState(
     DEFAULT_WORKSPACE_PROJECT_ID
   );
   const effectiveProjectId = projectId ?? sampleProjectId;
-  const bundle = getWorkspaceSample(effectiveProjectId);
+  const bundle = isSignedIn ? undefined : getWorkspaceSample(effectiveProjectId);
   const markRef = useRef<HTMLElement | null>(null);
   const [liveSource, setLiveSource] = useState<WorkspaceSourceSample | null>(null);
   const [isLive, setIsLive] = useState(false);
@@ -74,6 +76,10 @@ export default function RequestPane({
     let cancelled = false;
     setLiveSource(null);
     setIsLive(false);
+
+    if (!isSignedIn || !projectId) {
+      return;
+    }
 
     async function loadSources() {
       try {
@@ -86,7 +92,7 @@ export default function RequestPane({
             raw_text: string;
             received_at: string;
           }[]
-        >(`/projects/${effectiveProjectId}/sources/`);
+        >(`/projects/${encodeURIComponent(projectId!)}/sources/`);
         if (!cancelled && Array.isArray(sources) && sources.length > 0) {
           const first = sources[0];
           setLiveSource({
@@ -102,7 +108,7 @@ export default function RequestPane({
           setIsLive(true);
         }
       } catch {
-        // Fallback to per-project sample data when offline / not signed in / 501.
+        // Keep empty state for signed-in user on error; never show sample data.
       }
     }
 
@@ -110,7 +116,7 @@ export default function RequestPane({
     return () => {
       cancelled = true;
     };
-  }, [effectiveProjectId]);
+  }, [effectiveProjectId, isSignedIn, projectId]);
 
   useEffect(() => {
     if (highlightedQuote && markRef.current) {
@@ -123,7 +129,7 @@ export default function RequestPane({
   if (!source) {
     return (
       <div className="space-y-3">
-        {!projectId && (
+        {!projectId && !isSignedIn && (
           <WorkspaceProjectSwitcher
             activeProjectId={effectiveProjectId}
             onChange={setSampleProjectId}
@@ -131,17 +137,16 @@ export default function RequestPane({
         )}
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-900">Original Request</h3>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
-            Sample data
-          </span>
+          {!isSignedIn && (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
+              Sample data
+            </span>
+          )}
         </div>
         <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-600">
-          No sample request is available for project ID{" "}
-          <code className="rounded bg-slate-200 px-1 py-0.5">
-            {effectiveProjectId}
-          </code>{" "}
-          yet. Connect this screen to{" "}
-          <code>GET /projects/{effectiveProjectId}/sources/</code> to load it.
+          {isSignedIn
+            ? "No client request saved for this project yet. Paste or upload a request in the chat to see it here."
+            : `No sample request is available for project ID ${effectiveProjectId}.`}
         </div>
       </div>
     );

@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useWorkspace } from "@/lib/workspaceContext";
 import type { PointItem } from "@/lib/types";
 import ProjectSuggestionBox from "./ProjectSuggestionBox";
 import { renderHighlightedRequest } from "./RequestPane";
@@ -54,11 +55,12 @@ const SOURCE_TYPE_LABELS: Record<string, string> = {
  *   plus a collapsible Project Suggestion box to test messages directly.
  */
 export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps) {
+  const { isSignedIn } = useWorkspace();
   const [sampleProjectId, setSampleProjectId] = useState(
     DEFAULT_WORKSPACE_PROJECT_ID
   );
   const effectiveProjectId = projectId ?? sampleProjectId;
-  const bundle = getWorkspaceSample(effectiveProjectId);
+  const bundle = isSignedIn ? undefined : getWorkspaceSample(effectiveProjectId);
 
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
@@ -79,11 +81,15 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
     setIsLive(false);
 
     let cancelled = false;
+    if (!isSignedIn || !projectId) {
+      return;
+    }
+
     async function loadLiveWorkspace() {
       try {
         const [sources, points] = await Promise.all([
-          apiFetch<{ raw_text: string }[]>(`/projects/${effectiveProjectId}/sources/`),
-          apiFetch<PointItem[]>(`/projects/${effectiveProjectId}/points/`),
+          apiFetch<{ raw_text: string }[]>(`/projects/${encodeURIComponent(projectId!)}/sources/`),
+          apiFetch<PointItem[]>(`/projects/${encodeURIComponent(projectId!)}/points/`),
         ]);
         if (!cancelled) {
           if (Array.isArray(sources) && sources.length > 0) {
@@ -100,13 +106,13 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
           }
         }
       } catch {
-        // Keep per-project sample data when offline / not signed in / 501.
+        // Keep empty state for signed-in user; never fall back to sample data.
       }
     }
     loadLiveWorkspace();
     const handleUpdated = (e: Event) => {
       const detail = (e as CustomEvent<{ projectId?: string }>).detail;
-      if (!detail?.projectId || detail.projectId === effectiveProjectId) {
+      if (!detail?.projectId || detail.projectId === projectId) {
         loadLiveWorkspace();
       }
     };
@@ -115,7 +121,7 @@ export default function PointsPane({ projectId, onSelectQuote }: PointsPaneProps
       cancelled = true;
       window.removeEventListener("briefready:project-updated", handleUpdated);
     };
-  }, [effectiveProjectId]);
+  }, [effectiveProjectId, isSignedIn, projectId]);
 
   useEffect(() => {
     if (selectedQuote && markRef.current) {

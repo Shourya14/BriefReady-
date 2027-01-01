@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Loader2, Sparkles } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { SAMPLE_STATUS_TASKS_BY_PROJECT } from "@/lib/sampleData";
 import { useWorkspace } from "@/lib/workspaceContext";
 
 interface StatusPaneProps {
@@ -17,7 +18,9 @@ interface StatusItem {
 
 export default function StatusPane({ projectId }: StatusPaneProps) {
   const { isSignedIn } = useWorkspace();
-  const [items, setItems] = useState<StatusItem[]>([]);
+  const [items, setItems] = useState<StatusItem[]>(() =>
+    isSignedIn ? [] : (projectId ? SAMPLE_STATUS_TASKS_BY_PROJECT[projectId] ?? [] : [])
+  );
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const [drafting, setDrafting] = useState(false);
@@ -25,7 +28,11 @@ export default function StatusPane({ projectId }: StatusPaneProps) {
   const [error, setError] = useState<string | null>(null);
 
   const loadStatus = useCallback(async () => {
-    if (!isSignedIn || !projectId) {
+    if (!isSignedIn) {
+      setItems(projectId ? SAMPLE_STATUS_TASKS_BY_PROJECT[projectId] ?? [] : []);
+      return;
+    }
+    if (!projectId) {
       setItems([]);
       return;
     }
@@ -79,69 +86,83 @@ export default function StatusPane({ projectId }: StatusPaneProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800">
-          Task Status &amp; Client Update
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-headline text-xl text-on-surface">
+          Task status &amp; updates
         </h3>
         {isSignedIn && projectId && (
           <button
             type="button"
             onClick={handleDraftUpdate}
             disabled={drafting}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-full bg-frame-navy px-3 py-1 text-xs font-semibold text-on-frame-navy transition hover:opacity-90 disabled:opacity-50"
           >
             {drafting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-            Draft Update
+            Draft update
           </button>
         )}
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+        <div className="rounded-xl border border-outline bg-accent-peach px-3 py-2 text-xs text-on-surface">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
+        <div className="flex items-center gap-2 py-4 text-xs text-on-surface-muted">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading status...
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+        <div className="rounded-2xl border border-dashed border-outline-strong bg-surface-panel/60 p-5 text-center text-xs text-on-surface-muted">
           No status items yet.
         </div>
       ) : (
-        <div className="space-y-2">
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"
-            >
-              <span className="text-slate-800">{item.title}</span>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium capitalize text-slate-600">
-                {item.status.replace("_", " ")}
-              </span>
-            </div>
-          ))}
+        <div className="space-y-2.5">
+          {items.map((item) => {
+            const statusPill =
+              item.status === "done"
+                ? "bg-accent-mint text-on-surface"
+                : item.status === "waiting_for_client"
+                ? "bg-accent-butter text-on-surface"
+                : item.status === "in_progress"
+                ? "bg-accent-blue text-on-surface"
+                : "bg-surface-panel text-on-surface-muted";
+            return (
+              <div
+                key={item.id}
+                className="paper-card flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-outline bg-surface-card px-3.5 py-2.5 text-sm"
+              >
+                <span className="min-w-0 flex-1 text-on-surface">{item.title}</span>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${statusPill}`}
+                >
+                  {item.status.replace(/_/g, " ")}
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
 
       {draft && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-600">
-              Client Update Draft
+        <div className="rounded-2xl border border-outline bg-surface-panel/70 p-3.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-on-surface">
+              Client update draft
             </span>
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100"
+              className="inline-flex items-center gap-1 rounded-full border border-outline bg-surface-card px-2.5 py-0.5 text-xs font-medium text-on-surface hover:bg-surface-panel"
             >
-              {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+              {copied ? <Check className="h-3 w-3 text-emerald-700" /> : <Copy className="h-3 w-3" />}
               {copied ? "Copied" : "Copy"}
             </button>
           </div>
-          <p className="whitespace-pre-wrap text-xs text-slate-700">{draft}</p>
+          <p className="whitespace-pre-wrap text-xs leading-relaxed text-on-surface">
+            {draft}
+          </p>
         </div>
       )}
     </div>
