@@ -290,7 +290,22 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
           </div>
         </div>
       ) : (
-        <div className="space-y-4 rounded-xl border border-[#E3DDD3] bg-white p-4 text-sm">
+        <div className="relative space-y-4 rounded-xl border border-[#E3DDD3] bg-white p-4 text-sm">
+          {isAgreed && (
+            <div
+              aria-label="Agreed stamp"
+              className="pointer-events-none absolute right-3 top-3 -rotate-6 rounded-lg border-2 border-[#C24926] bg-white/90 px-2.5 py-1 text-center select-none"
+            >
+              <div className="rounded border border-[#C24926] px-2 py-0.5">
+                <span className="block font-display text-sm uppercase tracking-wider text-[#C24926]">
+                  Agreed
+                </span>
+                <span className="block text-[9px] font-semibold text-[#C24926]">
+                  Locked
+                </span>
+              </div>
+            </div>
+          )}
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
               Goal
