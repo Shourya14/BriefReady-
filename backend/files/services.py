@@ -150,6 +150,9 @@ def extract_text_from_uploaded_file(uploaded_file) -> tuple[str, str]:
 
         full_text = "\n\n".join(extracted_parts).strip()
         if not full_text:
+            ocr_text = _extract_text_with_gemini_ocr(raw_bytes, "application/pdf")
+            if ocr_text:
+                return ocr_text, SourceType.PDF
             raise FileImportError(
                 "This PDF looks scanned and has no readable text. Please paste the text instead.",
                 has_readable_text=False,
@@ -157,7 +160,77 @@ def extract_text_from_uploaded_file(uploaded_file) -> tuple[str, str]:
 
         return full_text, SourceType.PDF
 
-    raise FileImportError("Unsupported file type. Please upload a .pdf or .txt file.")
+    # Common plain-text / markup formats
+    text_exts = (".md", ".csv", ".json", ".log", ".eml", ".tsv", ".xml", ".yaml", ".yml", ".html", ".htm")
+    if lower_name.endswith(text_exts):
+        if b"\x00" not in raw_bytes:
+            try:
+                cleaned = raw_bytes.decode("utf-8-sig").strip()
+                if cleaned:
+                    return cleaned, SourceType.PASTE
+            except UnicodeDecodeError:
+                pass
+
+    # Any image or other file: run Gemini multimodal OCR
+    import mimetypes
+    guessed_mime, _ = mimetypes.guess_type(file_name)
+    mime_type = getattr(uploaded_file, "content_type", None) or guessed_mime or "application/octet-stream"
+    if mime_type == "application/octet-stream" and guessed_mime:
+        mime_type = guessed_mime
+
+    ocr_text = _extract_text_with_gemini_ocr(raw_bytes, mime_type)
+    if ocr_text:
+        return ocr_text, SourceType.PASTE
+
+    raise FileImportError(
+        f"Could not extract readable text from '{file_name}'. Try a clearer image, PDF, or text file.",
+        has_readable_text=False,
+    )
+
+
+def _extract_text_with_gemini_ocr(raw_bytes: bytes, mime_type: str) -> str:
+    """Use Gemini multimodal OCR to extract text from images, scanned PDFs, or other files."""
+    import os
+    from django.conf import settings
+    from google import genai
+    from google.genai import types as genai_types
+
+    api_key = getattr(settings, "GEMINI_API_KEY", "") or os.getenv("GEMINI_API_KEY", "")
+    api_key = api_key.strip()
+    if not api_key:
+        return ""
+
+    primary = (getattr(settings, "GEMINI_MODEL", "") or os.getenv("GEMINI_MODEL", "") or "gemini-3-flash-preview").strip()
+    candidates = list(dict.fromkeys([primary, "gemini-3-flash-preview", "gemini-flash-lite-latest"]))
+
+    try:
+        client = genai.Client(
+            api_key=api_key,
+            http_options=genai_types.HttpOptions(api_version="v1beta", timeout=20000),
+        )
+    except Exception:
+        return ""
+
+    prompt = (
+        "Extract ALL visible text accurately from this file/image/document (OCR). "
+        "Preserve headings, lists, prices, dates, and client requirements. "
+        "Return ONLY the extracted text with no extra commentary."
+    )
+    for model in candidates:
+        try:
+            resp = client.models.generate_content(
+                model=model,
+                contents=[
+                    prompt,
+                    genai_types.Part.from_bytes(data=raw_bytes, mime_type=mime_type),
+                ],
+            )
+            text = (getattr(resp, "text", None) or "").strip()
+            if text:
+                return text
+        except Exception:
+            continue
+    return ""
 
 
 PRIORITY_ORDER = [

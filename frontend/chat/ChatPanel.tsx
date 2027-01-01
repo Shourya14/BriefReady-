@@ -518,7 +518,6 @@ export default function ChatPanel({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.txt,application/pdf,text/plain"
               onChange={handleFileChange}
               className="hidden"
             />
@@ -527,8 +526,8 @@ export default function ChatPanel({
               type="button"
               onClick={handleAttachClick}
               disabled={isUploading}
-              title="Attach PDF or text file (max 10 MB)"
-              aria-label={isUploading ? "Uploading file" : "Attach PDF or text file"}
+              title="Attach any file (images, PDF, text — max 10 MB, OCR enabled)"
+              aria-label={isUploading ? "Uploading and reading file" : "Attach any file"}
               className="disabled:cursor-not-allowed disabled:opacity-40 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
             >
               {isUploading ? (
