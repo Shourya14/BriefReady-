@@ -17,6 +17,8 @@ type ChangeRecord = ChangeItem & {
   description?: string;
   impact_summary?: string;
   quote?: string;
+  estimated_hours?: number | string | null;
+  estimated_charge?: number | string | null;
 };
 
 export default function ChangesPane({ projectId }: ChangesPaneProps) {
@@ -183,6 +185,20 @@ export default function ChangesPane({ projectId }: ChangesPaneProps) {
                 <p className="mt-1 text-xs text-slate-500">
                   {c.quote ? `Quote: "${c.quote}"` : `Impact: ${c.impact_summary}`}
                 </p>
+              )}
+              {(c.estimated_hours != null || c.estimated_charge != null) && (
+                <div className="mt-1.5 flex flex-wrap gap-2 text-[11px] font-medium text-[#525666]">
+                  {c.estimated_hours != null && (
+                    <span className="rounded bg-[#F5F1EA] px-2 py-0.5">
+                      Est. hours: {c.estimated_hours}h
+                    </span>
+                  )}
+                  {c.estimated_charge != null && (
+                    <span className="rounded bg-[#F5F1EA] px-2 py-0.5">
+                      Est. charge: {c.estimated_charge}
+                    </span>
+                  )}
+                </div>
               )}
               {isSignedIn && approval === "pending" && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">

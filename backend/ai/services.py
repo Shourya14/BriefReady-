@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from core.models import EditedBy, Point, PointCategory, PointLabel, Project, ProjectType, Source
 
+from .conflict_services import detect_request_conflicts
 from .schemas import AnalysisResult, ExtractedPoint
 
 logger = logging.getLogger(__name__)
@@ -448,16 +449,3 @@ def analyze_and_save_project(
     local_conflicts = detect_request_conflicts(raw_text)
     conflicts: list[str] = list(dict.fromkeys([*local_conflicts, *ai_conflicts]))
     return score, all_points, conflicts
-
-
-def detect_request_conflicts(raw_text: str) -> list[str]:
-    """Detect obvious deadline vs heavy-scope conflicts directly in the client request."""
-    conflicts: list[str] = []
-    lower = (raw_text or "").lower()
-    short_deadline = re.search(r"\b(?:in\s+[1-3]\s+days?|[1-3]\s+days?|tomorrow|asap|urgent)\b", lower)
-    heavy_scope = re.search(r"\b(?:online\s+store|e-?commerce|full\s+website|mobile\s+app|dashboard)\b", lower)
-    if short_deadline and heavy_scope:
-        conflicts.append(
-            f"Deadline risk: '{short_deadline.group(0)}' clashes with heavy scope ('{heavy_scope.group(0)}')."
-        )
-    return conflicts
