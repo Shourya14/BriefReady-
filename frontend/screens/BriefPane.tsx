@@ -240,6 +240,12 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
         </div>
       )}
 
+      {brief && !isAgreed && (!fields.deadline?.trim() || !fields.price?.trim() || fields.deadline.toLowerCase() === "to be confirmed" || fields.price.toLowerCase() === "to be confirmed") && (
+        <div className="rounded-lg border border-[#E3DDD3] bg-[#FEF4D8] px-3 py-2 text-xs text-[#1C1E26]">
+          <strong>Open points remaining:</strong> Confirm deadline and price before holding to agree.
+        </div>
+      )}
+
       {loading ? (
         <div className="flex items-center gap-2 py-6 text-xs text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading brief...

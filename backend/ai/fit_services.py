@@ -263,14 +263,25 @@ def _assess_skills(
             ["Send the client's request first."],
         )
 
-    matched, missing = _call_gemini_skill_match(profile_terms, project.project_type, client_texts)
+    try:
+        matched, missing = _call_gemini_skill_match(profile_terms, project.project_type, client_texts)
+        fallback_note = ""
+    except FitAnalysisUnavailableError:
+        combined = " ".join(client_texts).lower()
+        matched = [
+            {"skill": s, "match_type": "direct", "reason": "Keyword match (AI temporarily unavailable)."}
+            for s in profile_terms
+            if _whole_word_match(s, combined)
+        ]
+        missing = [] if matched else [project.project_type.replace("_", " ")]
+        fallback_note = " (AI unavailable — retry for semantic match.)"
 
     if matched and not missing:
         names = ", ".join(m["skill"] for m in matched)
         return (
             {
                 "status": "match",
-                "note": f"Matches {names}.",
+                "note": f"Matches {names}.{fallback_note}",
                 "matched_skills": matched,
                 "missing_needs": [],
             },
@@ -281,7 +292,7 @@ def _assess_skills(
         return (
             {
                 "status": "partial",
-                "note": f"Matches {names}; missing: {', '.join(missing)}.",
+                "note": f"Matches {names}; missing: {', '.join(missing)}.{fallback_note}",
                 "matched_skills": matched,
                 "missing_needs": missing,
             },
@@ -291,7 +302,7 @@ def _assess_skills(
     return (
         {
             "status": "gap",
-            "note": f"No saved profile skills match the project needs ({', '.join(missing) or 'unspecified'}).",
+            "note": f"No saved profile skills match the project needs ({', '.join(missing) or 'unspecified'}).{fallback_note}",
             "matched_skills": [],
             "missing_needs": missing,
         },
