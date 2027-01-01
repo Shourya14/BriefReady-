@@ -351,7 +351,8 @@ def _find_matching_ai_point(vp: VerifiedPointData, ai_points: list[Point]) -> tu
             ex_tokens = _content_tokens(existing.text)
             if vp_tokens and ex_tokens:
                 overlap = len(vp_tokens & ex_tokens) / len(vp_tokens | ex_tokens)
-                if overlap >= 0.6:
+                is_subset = vp_tokens.issubset(ex_tokens) or ex_tokens.issubset(vp_tokens)
+                if overlap >= 0.6 or is_subset:
                     return existing, False
 
         if same_ck:

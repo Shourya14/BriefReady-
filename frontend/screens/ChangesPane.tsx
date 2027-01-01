@@ -28,6 +28,7 @@ export default function ChangesPane({ projectId }: ChangesPaneProps) {
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [targetFields, setTargetFields] = useState<Record<string, string>>({});
 
   const loadChanges = useCallback(async () => {
     if (!isSignedIn) {
@@ -78,11 +79,15 @@ export default function ChangesPane({ projectId }: ChangesPaneProps) {
   async function handleDecision(changeId: string, decision: "approved" | "rejected") {
     if (!projectId || !isSignedIn) return;
     try {
+      const targetField = targetFields[changeId] || "";
       const updated =
         decision === "approved"
           ? await apiFetch<ChangeRecord | { change?: ChangeRecord }>(
               `/projects/${encodeURIComponent(projectId)}/changes/${encodeURIComponent(changeId)}/approve/`,
-              { method: "POST" }
+              {
+                method: "POST",
+                body: JSON.stringify(targetField ? { target_field: targetField } : {}),
+              }
             )
           : await apiFetch<ChangeRecord>(
               `/projects/${encodeURIComponent(projectId)}/changes/${encodeURIComponent(changeId)}/`,
@@ -171,7 +176,22 @@ export default function ChangesPane({ projectId }: ChangesPaneProps) {
                 </p>
               )}
               {isSignedIn && approval === "pending" && (
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Affected brief item"
+                    value={targetFields[c.id] ?? ""}
+                    onChange={(e) =>
+                      setTargetFields((prev) => ({ ...prev, [c.id]: e.target.value }))
+                    }
+                    className="rounded-lg border border-[#E3DDD3] bg-[#FAF8F4] px-2 py-1 text-[11px] text-[#1C1E26]"
+                  >
+                    <option value="">Auto-match brief item</option>
+                    <option value="goal">Goal</option>
+                    <option value="deliverables">Deliverables</option>
+                    <option value="deadline">Deadline</option>
+                    <option value="price">Price</option>
+                    <option value="revisions">Revisions</option>
+                  </select>
                   <button
                     type="button"
                     onClick={() => handleDecision(c.id, "approved")}
