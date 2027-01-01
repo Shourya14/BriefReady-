@@ -401,18 +401,18 @@ export default function AppShell() {
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-[#1C1E2F] text-[#FAF8F4]">
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
+    <div className="flex h-full flex-col bg-[#F5F1EA] text-[#1C1E26]">
+      <div className="flex items-center justify-between border-b border-[#E3DDD3] px-4 py-3.5">
         <div>
-          <span className="font-display text-xl tracking-tight text-[#FAF8F4]">BriefReady</span>
-          <p className="text-[11px] text-[#FAF8F4]/60">
+          <span className="font-display text-xl tracking-tight text-[#1C1E26]">BriefReady</span>
+          <p className="text-[11px] text-[#525666]">
             {isSignedIn ? "Studio workspace" : "Preview · sample data"}
           </p>
         </div>
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 lg:hidden"
+          className="rounded-lg p-1 text-[#525666] hover:bg-[#E3DDD3]/50 lg:hidden"
           aria-label="Close sidebar"
         >
           <X className="h-5 w-5" />
@@ -432,7 +432,7 @@ export default function AppShell() {
                 setMobileMenuOpen(false);
               }
             }}
-            className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-2 py-2 text-xs font-medium hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-[#E3DDD3] bg-white px-2 py-2 text-xs font-medium text-[#1C1E26] hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <MessageSquarePlus className="h-3.5 w-3.5" />
             {creatingChat ? "Creating..." : "New chat"}
@@ -849,9 +849,76 @@ export default function AppShell() {
         authUser,
       }}
     >
-      <div className="flex h-screen overflow-hidden bg-slate-50">
-        {/* Desktop sidebar */}
-        <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
+      <div className="flex h-screen flex-col overflow-hidden bg-[#FAF8F4]">
+        {/* Top Navigation Bar matching Stitch screenshot */}
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#E3DDD3] bg-[#FAF8F4] px-4 sm:px-6">
+          <div className="flex items-center gap-6">
+            <button
+              type="button"
+              onClick={() => {
+                setShowProfile(false);
+                setSurfaceMode("projects");
+              }}
+              className="flex items-center gap-2 focus:outline-none"
+            >
+              <span className="h-2.5 w-2.5 rounded-full bg-[#C24926]" aria-hidden="true" />
+              <span className="font-display text-2xl tracking-tight text-[#1C1E26]">
+                BriefReady
+              </span>
+            </button>
+            <nav className="hidden items-center gap-5 text-sm font-medium sm:flex">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowProfile(false);
+                  setSurfaceMode("projects");
+                }}
+                className={`pb-1 transition-colors ${
+                  !showProfile
+                    ? "border-b-2 border-[#C24926] text-[#1C1E26]"
+                    : "text-[#525666] hover:text-[#1C1E26]"
+                }`}
+              >
+                Projects
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowProfile(true)}
+                className={`pb-1 transition-colors ${
+                  showProfile
+                    ? "border-b-2 border-[#C24926] text-[#1C1E26]"
+                    : "text-[#525666] hover:text-[#1C1E26]"
+                }`}
+              >
+                Profile
+              </button>
+            </nav>
+          </div>
+          <MagneticButton
+            type="button"
+            disabled={isSignedIn && savingProject}
+            onClick={() => {
+              if (isSignedIn) {
+                setShowProfile(false);
+                setShowNewProjectForm((prev) => !prev);
+                setActionError(null);
+              }
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#C24926] px-4 text-xs font-semibold text-white hover:bg-[#A93715] disabled:opacity-50"
+          >
+            <FolderPlus className="h-3.5 w-3.5" />
+            New project
+          </MagneticButton>
+        </div>
+
+        {/* Outer Deep Navy Frame wrapping the 3-column Cream Paper Card */}
+        <div className="flex min-h-0 flex-1 p-2 sm:p-4">
+          <div className="flex min-h-0 flex-1 overflow-hidden rounded-[24px] bg-[#1C1E2F] p-2 shadow-lg sm:p-3.5">
+            <div className="flex min-h-0 flex-1 overflow-hidden rounded-[18px] border border-[#E3DDD3] bg-[#FAF8F4]">
+              {/* Desktop sidebar (light warm paper inside navy frame) */}
+              <aside className="hidden w-64 shrink-0 border-r border-[#E3DDD3] lg:block">
+                {sidebarContent}
+              </aside>
 
         {/* Mobile sidebar drawer */}
         {mobileMenuOpen && (
@@ -985,6 +1052,9 @@ export default function AppShell() {
             <aside className="hidden w-[390px] shrink-0 border-l border-[#E3DDD3] bg-[#F5F1EA] xl:w-[440px] lg:block">
               {rightPanelContent}
             </aside>
+          </div>
+        </div>
+            </div>
           </div>
         </div>
 
