@@ -40,7 +40,13 @@ import {
   listProjects,
   listUnassignedChats,
 } from "@/lib/api";
-import { PROJECT_TYPES, RIGHT_PANEL_TABS, SAMPLE_PROJECTS } from "@/lib/sampleData";
+import {
+  PROJECT_TYPES,
+  RIGHT_PANEL_TABS,
+  SAMPLE_BRIEF_BY_PROJECT,
+  SAMPLE_PROJECTS,
+} from "@/lib/sampleData";
+import { WORKSPACE_SAMPLE_BY_PROJECT } from "@/workspace/sampleData";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import type { ApiChat, ApiProject, AuthUser, ProjectType, TabKey } from "@/lib/types";
 import { WorkspaceProvider } from "@/lib/workspaceContext";
@@ -53,6 +59,8 @@ export default function AppShell() {
   // Auth state from GET /auth/me/
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authRetryTick, setAuthRetryTick] = useState(0);
+  const [retryingAuth, setRetryingAuth] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   // Real sidebar state when signed in
@@ -160,35 +168,42 @@ export default function AppShell() {
     let cancelled = false;
 
     async function loadSignedInUser() {
-      const { data } = await supabase!.auth.getSession();
-      if (!data.session) {
-        if (!cancelled) {
-          setAuthUser(null);
-          clearWorkspaceCache();
-          setActiveProjectId(SAMPLE_PROJECTS[0].id);
-          setActiveChatId(SAMPLE_PROJECTS[0].chats[0].id);
-          setProjectType(SAMPLE_PROJECTS[0].project_type);
-        }
-        return;
-      }
       try {
-        const me = await apiFetch<AuthUser>("/auth/me/");
-        if (!cancelled) {
-          setAuthUser((prev) => {
-            if (prev && prev.id !== me.id) {
-              clearWorkspaceCache();
-            }
-            return me;
-          });
-          setAuthError(null);
+        const { data } = await supabase!.auth.getSession();
+        if (!data.session) {
+          if (!cancelled) {
+            setAuthUser(null);
+            setAuthError(null);
+            clearWorkspaceCache();
+            setActiveProjectId(SAMPLE_PROJECTS[0].id);
+            setActiveChatId(SAMPLE_PROJECTS[0].chats[0].id);
+            setProjectType(SAMPLE_PROJECTS[0].project_type);
+          }
+          return;
         }
-      } catch (err) {
+        try {
+          const me = await apiFetch<AuthUser>("/auth/me/");
+          if (!cancelled) {
+            setAuthUser((prev) => {
+              if (prev && prev.id !== me.id) {
+                clearWorkspaceCache();
+              }
+              return me;
+            });
+            setAuthError(null);
+          }
+        } catch (err) {
+          if (!cancelled) {
+            setAuthUser(null);
+            clearWorkspaceCache();
+            setAuthError(
+              err instanceof Error ? err.message : "Could not verify signed-in user."
+            );
+          }
+        }
+      } finally {
         if (!cancelled) {
-          setAuthUser(null);
-          clearWorkspaceCache();
-          setAuthError(
-            err instanceof Error ? err.message : "Could not verify signed-in user."
-          );
+          setRetryingAuth(false);
         }
       }
     }
@@ -198,6 +213,7 @@ export default function AppShell() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session) {
         setAuthUser(null);
+        setAuthError(null);
         clearWorkspaceCache();
         setActiveProjectId(SAMPLE_PROJECTS[0].id);
         setActiveChatId(SAMPLE_PROJECTS[0].chats[0].id);
@@ -212,7 +228,7 @@ export default function AppShell() {
       cancelled = true;
       listener.subscription.unsubscribe();
     };
-  }, [clearWorkspaceCache]);
+  }, [clearWorkspaceCache, authRetryTick]);
 
   // Fetch real projects & chats whenever authUser becomes active or changes
   useEffect(() => {
@@ -379,6 +395,63 @@ export default function AppShell() {
   const boardProjects = isSignedIn
     ? mapApiProjectsToBoard(filteredRealProjects)
     : mapSampleProjectsToBoard(filteredSampleProjects);
+
+  function downloadJson(filename: string, payload: unknown) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const selectedSampleForExport =
+    !isSignedIn && activeProjectId
+      ? SAMPLE_PROJECTS.find((p) => p.id === activeProjectId) ?? null
+      : null;
+
+  async function handleExportProject() {
+    setActionError(null);
+    if (!isSignedIn) {
+      if (!selectedSampleForExport) return;
+      const pts =
+        WORKSPACE_SAMPLE_BY_PROJECT[selectedSampleForExport.id]?.points ?? [];
+      const br = SAMPLE_BRIEF_BY_PROJECT[selectedSampleForExport.id];
+      const brs = br ? [br] : [];
+      downloadJson(
+        `${selectedSampleForExport.name
+          .replace(/\s+/g, "-")
+          .toLowerCase()}-sample-export.json`,
+        { project: selectedSampleForExport, points: pts, briefs: brs }
+      );
+      return;
+    }
+
+    if (!activeRealProject?.id) return;
+    try {
+      const [pts, brs] = await Promise.all([
+        apiFetch(
+          `/projects/${encodeURIComponent(activeRealProject.id)}/points/`
+        ),
+        apiFetch(
+          `/projects/${encodeURIComponent(activeRealProject.id)}/briefs/`
+        ),
+      ]);
+      downloadJson(
+        `${activeRealProject.name
+          .replace(/\s+/g, "-")
+          .toLowerCase()}-export.json`,
+        { project: activeRealProject, points: pts, briefs: brs }
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not export project."
+      );
+    }
+  }
 
   function handleSelectQuote(quote: string) {
     setHighlightedQuote(quote);
@@ -928,6 +1001,40 @@ export default function AppShell() {
           </div>
         </header>
 
+        {authError && (
+          <div
+            role="alert"
+            className="shrink-0 border-b border-outline bg-accent-butter px-4 py-2.5 sm:px-6 lg:px-8"
+          >
+            <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 text-xs text-on-surface">
+              <p className="min-w-0 flex-1">
+                <strong>Sign-in check failed:</strong> {authError}
+              </p>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={retryingAuth}
+                  onClick={() => {
+                    setRetryingAuth(true);
+                    setAuthRetryTick((t) => t + 1);
+                  }}
+                  className="rounded-full bg-frame-navy px-3 py-1 text-xs font-semibold text-on-frame-navy transition hover:opacity-90 disabled:opacity-50"
+                >
+                  {retryingAuth ? "Retrying..." : "Retry"}
+                </button>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={handleSignOut}
+                  className="rounded-full border border-outline bg-surface-card px-3 py-1 text-xs font-medium text-on-surface transition hover:bg-surface-panel disabled:opacity-50"
+                >
+                  {signingOut ? "Signing out..." : "Sign out"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Main Body: Profile | Projects Board | Workspace */}
         {showProfile ? (
           <div className="flex-1 overflow-y-auto bg-surface px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
@@ -1005,40 +1112,13 @@ export default function AppShell() {
                     <button
                       type="button"
                       title="Export project brief"
-                      onClick={async () => {
-                        if (!isSignedIn || !activeRealProject?.id) return;
-                        try {
-                          const [pts, brs] = await Promise.all([
-                            apiFetch(
-                              `/projects/${encodeURIComponent(activeRealProject.id)}/points/`
-                            ),
-                            apiFetch(
-                              `/projects/${encodeURIComponent(activeRealProject.id)}/briefs/`
-                            ),
-                          ]);
-                          const blob = new Blob(
-                            [
-                              JSON.stringify(
-                                { project: activeRealProject, points: pts, briefs: brs },
-                                null,
-                                2
-                              ),
-                            ],
-                            { type: "application/json" }
-                          );
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement("a");
-                          a.href = url;
-                          a.download = `${activeRealProject.name
-                            .replace(/\s+/g, "-")
-                            .toLowerCase()}-export.json`;
-                          a.click();
-                          URL.revokeObjectURL(url);
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                      className="flex items-center gap-1 rounded-full border border-outline bg-surface-card px-2 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-panel sm:px-2.5"
+                      disabled={
+                        isSignedIn
+                          ? !activeRealProject?.id
+                          : !selectedSampleForExport
+                      }
+                      onClick={handleExportProject}
+                      className="flex items-center gap-1 rounded-full border border-outline bg-surface-card px-2 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-panel disabled:cursor-not-allowed disabled:opacity-40 sm:px-2.5"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">Export</span>
