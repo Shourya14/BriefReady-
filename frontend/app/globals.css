@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
 @theme inline {
+  --font-display: "Instrument Serif", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --color-primary: #c24926;
-  --color-on-primary: #ffffff;
   --color-primary-hover: #a93715;
   --color-surface: #faf8f4;
   --color-surface-card: #ffffff;
@@ -12,24 +13,19 @@
   --color-outline: #e3ddd3;
   --color-outline-strong: #c9c0b2;
   --color-frame-navy: #1c1e2f;
-  --color-on-frame-navy: #faf8f4;
   --color-accent-blue: #e5ecfc;
   --color-accent-mint: #dff2ea;
   --color-accent-butter: #fef4d8;
   --color-accent-peach: #fde8df;
-
-  --font-display: var(--font-display), Georgia, serif;
-  --font-headline: var(--font-display), Georgia, serif;
-  --font-title: var(--font-body), system-ui, sans-serif;
-  --font-body: var(--font-body), system-ui, sans-serif;
-  --font-label: var(--font-body), system-ui, sans-serif;
 }
 
 :root {
   --bg: #faf8f4;
   --surface: #ffffff;
+  --surface-panel: #f5f1ea;
   --navy: #1c1e2f;
   --accent: #c24926;
+  --outline: #e3ddd3;
 }
 
 html,
@@ -37,12 +33,5 @@ body {
   height: 100%;
   background: var(--bg);
   color: #1c1e26;
-}
-
-.paper-card {
-  box-shadow: 0 4px 16px rgba(28, 30, 38, 0.06), 0 1px 3px rgba(28, 30, 38, 0.04);
-}
-
-.paper-card:hover {
-  box-shadow: 0 14px 28px rgba(28, 30, 38, 0.1), 0 4px 10px rgba(28, 30, 38, 0.05);
+  font-variant-numeric: tabular-nums;
 }

@@ -242,38 +242,43 @@ def call_gemini_analysis(raw_text: str, project_type: str) -> AnalysisResult:
 
     client = genai.Client(
         api_key=api_key,
-        http_options=genai_types.HttpOptions(timeout=int(GEMINI_TIMEOUT_SECONDS * 1000)),
+        http_options=genai_types.HttpOptions(api_version="v1beta", timeout=15000),
     )
 
     candidate_models = list(
-        dict.fromkeys([model_name, "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-flash-latest"])
+        dict.fromkeys([model_name, "gemini-3-flash-preview", "gemini-flash-lite-latest"])
     )
     response = None
     last_exc: Exception | None = None
 
     for candidate in candidate_models:
-        for use_thinking in (True, False):
+        for use_schema in (True, False):
             try:
                 cfg_kwargs: dict = {
                     "system_instruction": SYSTEM_INSTRUCTION,
                     "response_mime_type": "application/json",
-                    "response_schema": AnalysisResult,
                     "temperature": 0.1,
                 }
-                if use_thinking:
-                    cfg_kwargs["thinking_config"] = genai_types.ThinkingConfig(
-                        thinking_level=genai_types.ThinkingLevel.LOW
+                if use_schema:
+                    cfg_kwargs["response_schema"] = AnalysisResult
+                    contents = user_prompt
+                else:
+                    contents = (
+                        user_prompt
+                        + '\n\nReturn ONLY valid JSON matching: '
+                        '{"points": [{"category": "deliverable"|"feature"|"constraint"|"deadline"|"budget"|"responsibility"|"style"|"context"|"other", '
+                        '"label": "confirmed"|"unclear"|"missing", "text": "<point>", "quote": "<exact quote or empty>", "checklist_key": "<key>"}]}'
                     )
                 response = client.models.generate_content(
                     model=candidate,
-                    contents=user_prompt,
+                    contents=contents,
                     config=genai_types.GenerateContentConfig(**cfg_kwargs),
                 )
                 last_exc = None
                 break
             except (genai_errors.APIError, TimeoutError, OSError) as exc:
                 last_exc = exc
-                logger.warning("Gemini API call failed for %s (thinking=%s): %s", candidate, use_thinking, exc)
+                logger.warning("Gemini API call failed for %s (schema=%s): %s", candidate, use_schema, exc)
             except Exception as exc:
                 last_exc = exc
                 logger.exception("Unexpected error calling Gemini %s: %s", candidate, exc)
@@ -282,7 +287,8 @@ def call_gemini_analysis(raw_text: str, project_type: str) -> AnalysisResult:
             break
 
     if response is None:
-        raise GeminiServiceError("AI analysis service is temporarily unavailable.") from last_exc
+        detail = str(last_exc)[:120] if last_exc else "timeout"
+        raise GeminiServiceError(f"AI analysis service is temporarily unavailable ({type(last_exc).__name__ if last_exc else 'timeout'}: {detail}).") from last_exc
 
     parsed = getattr(response, "parsed", None)
     if isinstance(parsed, AnalysisResult):

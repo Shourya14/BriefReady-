@@ -4,12 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Paperclip, Send, X } from "lucide-react";
 import ProjectSuggestionBox from "@/workspace/ProjectSuggestionBox";
 import { apiFetch } from "@/lib/api";
-import {
-  ACTION_MENU,
-  PROJECT_TYPES,
-  SAMPLE_MESSAGES,
-  SAMPLE_MESSAGES_BY_PROJECT,
-} from "@/lib/sampleData";
+import { ACTION_MENU, PROJECT_TYPES, SAMPLE_MESSAGES } from "@/lib/sampleData";
 import { useWorkspace } from "@/lib/workspaceContext";
 import type { ActionKey, ChatMessage, ProjectType, TabKey } from "@/lib/types";
 
@@ -43,6 +38,30 @@ interface ChatPanelProps {
   onActionSelect: (tab: TabKey) => void;
 }
 
+const THINKING_PHRASES = [
+  "Reading client message…",
+  "Extracting requirements…",
+  "Checking vague wording…",
+  "Verifying exact quotes…",
+  "Scoring completeness…",
+];
+
+function ThinkingIndicator() {
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setIdx((i) => (i + 1) % THINKING_PHRASES.length);
+    }, 1600);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <span className="inline-flex items-center gap-2 text-sm text-[#525666]">
+      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#C24926]" />
+      <span className="animate-pulse font-medium">{THINKING_PHRASES[idx]}</span>
+    </span>
+  );
+}
+
 /**
  * Placeholder component — Owner: Shravani (frontend/chat/).
  * Uses sample data from API.md until wired to chat/AI endpoints.
@@ -58,9 +77,7 @@ export default function ChatPanel({
   const [action, setAction] = useState<ActionKey>("analyse_request");
 
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    isSignedIn
-      ? []
-      : SAMPLE_MESSAGES_BY_PROJECT[projectId ?? ""] ?? SAMPLE_MESSAGES
+    isSignedIn ? [] : SAMPLE_MESSAGES
   );
   const [isSending, setIsSending] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -82,16 +99,13 @@ export default function ChatPanel({
 
   useEffect(() => {
     if (!isSignedIn) {
-      setMessages(
-        SAMPLE_MESSAGES_BY_PROJECT[projectId ?? ""] ?? SAMPLE_MESSAGES
-      );
+      setMessages(SAMPLE_MESSAGES);
       return;
     }
     if (!activeChatId) {
       setMessages([]);
       return;
     }
-    setMessages([]);
     let cancelled = false;
     apiFetch<Array<{ id: string; role: "user" | "assistant"; content: string; created_at?: string }>>(
       `/chats/${encodeURIComponent(activeChatId)}/messages/`
@@ -118,7 +132,7 @@ export default function ChatPanel({
     return () => {
       cancelled = true;
     };
-  }, [activeChatId, isSignedIn, projectId]);
+  }, [activeChatId, isSignedIn]);
 
   useEffect(() => {
     // Keep the newest message in view, but do not scroll on first load.
@@ -280,7 +294,7 @@ export default function ChatPanel({
           `/projects/${encodeURIComponent(trimmedProjectId)}/analyze/`,
           {
             method: "POST",
-            body: JSON.stringify({ source_id: source.id }),
+            body: JSON.stringify({ source_id: source.id, project_type: projectType }),
           }
         );
         const count = Array.isArray(analysis.points) ? analysis.points.length : 0;
@@ -360,12 +374,12 @@ export default function ChatPanel({
   }
 
   return (
-    <div className="flex h-full flex-col">
-      {/* Chat thread (starts with sample messages) */}
+    <div className="flex h-full flex-col bg-[#FAF8F4]">
+      {/* Chat thread */}
       <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto max-w-2xl space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-            <strong>Privacy notice:</strong> Pasted text is sent to Gemini for AI
+          <div className="rounded-xl border border-[#E3DDD3] bg-[#F5F1EA] px-3.5 py-2.5 text-xs text-[#525666]">
+            <strong className="text-[#1C1E26]">Privacy notice:</strong> Pasted text is sent to Gemini for AI
             analysis. Remove passwords and ID numbers first.
           </div>
 
@@ -377,11 +391,15 @@ export default function ChatPanel({
               <div
                 className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                   msg.role === "user"
-                    ? "bg-slate-900 text-white"
-                    : "border border-slate-200 bg-white text-slate-800"
+                    ? "bg-[#1C1E2F] text-[#FAF8F4]"
+                    : "border border-[#E3DDD3] bg-white text-[#1C1E26]"
                 }`}
               >
-                <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                {isSending && msg.id.endsWith("-progress") ? (
+                  <ThinkingIndicator />
+                ) : (
+                  <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                )}
                 <p
                   className={`mt-1 text-[11px] ${
                     msg.role === "user" ? "text-slate-300" : "text-slate-400"
@@ -392,20 +410,20 @@ export default function ChatPanel({
               </div>
             </div>
           ))}
-          {!isSignedIn && !projectId && showSuggestion && (
+          {!isSignedIn && showSuggestion && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-medium text-on-surface-muted">
+              <p className="text-[11px] font-medium text-slate-500">
                 Sample project suggestion — sign in to match against your real projects.
               </p>
               <ProjectSuggestionBox onDismiss={() => setShowSuggestion(false)} />
             </div>
           )}
-          {!isSignedIn && !projectId && !showSuggestion && (
+          {!isSignedIn && !showSuggestion && (
             <div>
               <button
                 type="button"
                 onClick={() => setShowSuggestion(true)}
-                className="rounded-full border border-outline bg-surface-card px-3 py-1.5 text-[11px] font-medium text-on-surface-muted hover:bg-surface-panel"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
               >
                 Show project suggestion (sample)
               </button>
@@ -418,7 +436,7 @@ export default function ChatPanel({
       {/* Message composer */}
       <form
         onSubmit={handleSend}
-        className="border-t border-slate-200 bg-white p-3 sm:p-4"
+        className="border-t border-[#E3DDD3] bg-white p-3 sm:p-4"
       >
         <div className="mx-auto max-w-2xl space-y-2">
           {uploadState.status !== "idle" && (
@@ -454,37 +472,46 @@ export default function ChatPanel({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Project type"
-              value={projectType}
-              onChange={(e) => onProjectTypeChange(e.target.value as ProjectType)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
-            >
-              {PROJECT_TYPES.map((type) => (
-                <option key={type.value} value={type.value}>
-                  {type.label}
-                </option>
-              ))}
-            </select>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Action buttons">
+              {ACTION_MENU.map((item) => {
+                const active = action === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setAction(item.value);
+                      onActionSelect(item.opensTab);
+                    }}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? "border-[#C24926] bg-[#C24926] text-white"
+                        : "border-[#E3DDD3] bg-[#F5F1EA] text-[#525666] hover:border-[#C9C0B2] hover:text-[#1C1E26]"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
 
-            <select
-              aria-label="Action menu"
-              value={action}
-              onChange={(e) => {
-                const next = e.target.value as ActionKey;
-                setAction(next);
-                const item = ACTION_MENU.find((entry) => entry.value === next);
-                if (item) onActionSelect(item.opensTab);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
-            >
-              {ACTION_MENU.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium text-[#525666]">Type:</span>
+              <select
+                aria-label="Project type"
+                value={projectType}
+                onChange={(e) => onProjectTypeChange(e.target.value as ProjectType)}
+                className="rounded-full border border-[#E3DDD3] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1C1E26]"
+              >
+                {PROJECT_TYPES.map((type) => (
+                  <option key={type.value} value={type.value}>
+                    {type.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="flex items-end gap-2 rounded-2xl border border-slate-300 bg-white p-2 focus-within:border-slate-500">
@@ -570,7 +597,7 @@ export default function ChatPanel({
               title="Send"
               aria-label="Send"
               disabled={!canSend}
-              className="disabled:cursor-not-allowed disabled:opacity-40 rounded-xl bg-slate-900 p-2 text-white hover:bg-slate-800"
+              className="disabled:cursor-not-allowed disabled:opacity-40 rounded-xl bg-[#C24926] p-2 text-white hover:bg-[#A93715]"
             >
               <Send className="h-4 w-4" />
             </button>

@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from core.models import Profile, ProjectType, Source
 from core.permissions import get_owned_project_or_404
 
-from .fit_services import compute_project_fit
+from .fit_services import FitAnalysisUnavailableError, compute_project_fit
 from .promise_services import check_promises_in_draft
 from .services import GeminiConfigError, GeminiServiceError, analyze_and_save_project
 from .status_services import VALID_TONES, build_status_draft
@@ -120,11 +120,17 @@ class ProjectFitView(APIView):
                 )
 
         profile = Profile.objects.filter(user=request.user).first()
-        report = compute_project_fit(
-            project=project,
-            profile=profile,
-            estimated_hours=estimated_hours,
-        )
+        try:
+            report = compute_project_fit(
+                project=project,
+                profile=profile,
+                estimated_hours=estimated_hours,
+            )
+        except FitAnalysisUnavailableError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         return Response(report, status=status.HTTP_200_OK)
 
 

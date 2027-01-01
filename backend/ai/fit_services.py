@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import datetime
+import json
+import logging
 import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from django.conf import settings
 from django.utils import timezone
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types as genai_types
 
 from core.models import (
     Point,
@@ -18,11 +24,18 @@ from core.models import (
     ProjectType,
     Question,
     QuestionStatus,
+    Source,
 )
 
 from .services import calculate_completeness_score
 
+logger = logging.getLogger(__name__)
+
 CANNOT_ASSESS = "cannot_assess"
+
+
+class FitAnalysisUnavailableError(Exception):
+    """Raised when Gemini skill analysis fails or is unavailable."""
 
 MONTH_MAP = {
     "jan": 1,
@@ -100,118 +113,238 @@ def _collect_resolved_texts(
     return texts
 
 
+def _extract_profile_skills(profile: Profile | None) -> list[str]:
+    if profile is None:
+        return []
+    raw_items: list[str] = []
+    for item in [*(profile.skills or []), *(profile.services or []), *(profile.tools or [])]:
+        if isinstance(item, str) and item.strip():
+            raw_items.append(item.strip())
+    for entry in profile.skill_items or []:
+        if isinstance(entry, dict):
+            name = str(entry.get("name", "")).strip()
+            if name:
+                raw_items.append(name)
+        elif isinstance(entry, str) and entry.strip():
+            raw_items.append(entry.strip())
+    # Deduplicate case-insensitively while preserving original casing
+    seen: set[str] = set()
+    unique: list[str] = []
+    for s in raw_items:
+        low = s.lower()
+        if low not in seen:
+            seen.add(low)
+            unique.append(s)
+    return unique
+
+
+def _call_gemini_skill_match(
+    profile_skills: list[str],
+    project_type: str,
+    client_texts: list[str],
+) -> tuple[list[dict[str, str]], list[str]]:
+    api_key = getattr(settings, "GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise FitAnalysisUnavailableError("Analysis is unavailable, try again.")
+
+    model_name = getattr(settings, "GEMINI_MODEL", "gemini-3-flash-preview").strip() or "gemini-3-flash-preview"
+    prompt = (
+        "You are matching a freelancer's saved skills against a client's project request by MEANING, not exact words.\n"
+        "For example, 'design a gear' matches 'AutoCAD' or '3D CAD'.\n"
+        "Rules:\n"
+        "1. Identify what technical/creative skills or deliverables the project needs.\n"
+        "2. Match each need ONLY against the freelancer's SAVED SKILLS list below. Never invent skills not in SAVED SKILLS.\n"
+        "3. Return ONLY valid JSON with this exact shape:\n"
+        '{"matched_skills": [{"skill": "<exact name from SAVED SKILLS>", "match_type": "direct"|"partial", "reason": "<short reason>"}], '
+        '"missing_needs": ["<need not covered by saved skills>"]}\n\n'
+        f"Project type: {project_type}\n"
+        f"SAVED SKILLS: {json.dumps(profile_skills)}\n\n"
+        "<client_messages>\n"
+        + "\n---\n".join(client_texts)[:6000]
+        + "\n</client_messages>"
+    )
+
+    client = genai.Client(
+        api_key=api_key,
+        http_options=genai_types.HttpOptions(api_version="v1beta", timeout=15000),
+    )
+    candidates = list(dict.fromkeys([model_name, "gemini-3-flash-preview", "gemini-flash-lite-latest"]))
+    resp = None
+    last_exc: Exception | None = None
+    for cand in candidates:
+        try:
+            resp = client.models.generate_content(
+                model=cand,
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.1,
+                ),
+            )
+            last_exc = None
+            break
+        except (genai_errors.APIError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            logger.warning("Gemini skill match failed for %s: %s", cand, exc)
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("Unexpected Gemini skill match error for %s: %s", cand, exc)
+
+    if resp is None:
+        detail = str(last_exc)[:120] if last_exc else "timeout"
+        raise FitAnalysisUnavailableError(f"Analysis is unavailable, try again ({type(last_exc).__name__ if last_exc else 'timeout'}: {detail}).") from last_exc
+
+    raw = (getattr(resp, "text", None) or "").strip()
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw)
+    try:
+        data = json.loads(raw)
+    except Exception as exc:
+        raise FitAnalysisUnavailableError("Analysis is unavailable, try again.") from exc
+
+    allowed_by_lower = {s.lower(): s for s in profile_skills}
+    matched: list[dict[str, str]] = []
+    seen_skills: set[str] = set()
+    for item in data.get("matched_skills") or []:
+        if not isinstance(item, dict):
+            continue
+        raw_skill = str(item.get("skill", "")).strip()
+        canonical = allowed_by_lower.get(raw_skill.lower())
+        if not canonical or canonical.lower() in seen_skills:
+            continue
+        seen_skills.add(canonical.lower())
+        m_type = str(item.get("match_type", "direct")).lower()
+        if m_type not in ("direct", "partial"):
+            m_type = "direct"
+        matched.append({
+            "skill": canonical,
+            "match_type": m_type,
+            "reason": str(item.get("reason", "")).strip() or "Matches project requirements.",
+        })
+
+    missing = [
+        str(n).strip()
+        for n in (data.get("missing_needs") or [])
+        if isinstance(n, str) and n.strip()
+    ]
+    return matched, missing
+
+
 def _assess_skills(
     project: Project,
     profile: Profile | None,
     points: list[Point],
     answered_questions: list[Question],
+    sources: list[Source],
 ) -> tuple[dict[str, Any], list[str]]:
     if profile is None:
         return (
-            {"status": CANNOT_ASSESS, "note": "No saved profile found to compare skills."},
-            ["Complete your profile skills to assess skill fit."],
+            {"status": CANNOT_ASSESS, "note": "No saved profile found. Add your skills in Profile.", "matched_skills": [], "missing_needs": []},
+            ["Add skills to your profile to assess skill fit."],
         )
 
-    profile_terms = [
-        str(item).strip()
-        for item in [*(profile.skills or []), *(profile.services or []), *(profile.tools or [])]
-        if str(item).strip()
-    ]
+    profile_terms = _extract_profile_skills(profile)
     if not profile_terms:
         return (
-            {"status": CANNOT_ASSESS, "note": "Your profile has no skills, services, or tools listed."},
+            {"status": CANNOT_ASSESS, "note": "Your profile has no skills saved yet. Add skills to your profile.", "matched_skills": [], "missing_needs": []},
             ["Add skills or services to your profile to assess skill fit."],
         )
 
-    needed_texts = _collect_resolved_texts(
-        points,
-        answered_questions,
-        categories=(PointCategory.DELIVERABLE, PointCategory.FEATURE, PointCategory.CONTEXT),
-        checklist_keys=("deliverable", "features", "scope"),
-    )
-    if not needed_texts and project.project_type == ProjectType.OTHER:
+    client_texts = [s.raw_text.strip() for s in sources if s.raw_text and s.raw_text.strip()]
+    for pt in points:
+        if pt.label != PointLabel.MISSING and pt.text.strip():
+            client_texts.append(pt.text.strip())
+    for q in answered_questions:
+        if q.answer.strip():
+            client_texts.append(q.answer.strip())
+
+    if not client_texts:
         return (
-            {"status": CANNOT_ASSESS, "note": "No confirmed deliverables or scope to compare skills against."},
-            ["Confirm project deliverables before assessing skill fit."],
+            {"status": CANNOT_ASSESS, "note": "Send the client's request first to check skill fit.", "matched_skills": [], "missing_needs": []},
+            ["Send the client's request first."],
         )
 
-    combined_needs = " ".join(needed_texts)
-    type_label = ProjectType(project.project_type).label if project.project_type in ProjectType.values else ""
+    matched, missing = _call_gemini_skill_match(profile_terms, project.project_type, client_texts)
 
-    matched_terms: list[str] = []
-    for term in profile_terms:
-        if _whole_word_match(term, combined_needs) or (type_label and _whole_word_match(term, type_label)):
-            matched_terms.append(term)
-
-    if matched_terms:
-        unique_matches = list(dict.fromkeys(matched_terms))
-        return (
-            {"status": "match", "note": f"Matches {', '.join(unique_matches)}."},
-            [],
-        )
-
-    # Failed text match is not proof of a missing skill (e.g. "A4 flyer" vs "graphic design").
-    # Report "gap" only when clearly supported (non-other project type with no matching domain/skills).
-    if project.project_type != ProjectType.OTHER and needed_texts:
+    if matched and not missing:
+        names = ", ".join(m["skill"] for m in matched)
         return (
             {
-                "status": "gap",
-                "note": f"No profile skills match {type_label} or confirmed deliverables.",
+                "status": "match",
+                "note": f"Matches {names}.",
+                "matched_skills": matched,
+                "missing_needs": [],
             },
-            [f"Skill gap: your profile does not list {type_label} or the requested deliverables."],
+            [],
+        )
+    if matched and missing:
+        names = ", ".join(m["skill"] for m in matched)
+        return (
+            {
+                "status": "partial",
+                "note": f"Matches {names}; missing: {', '.join(missing)}.",
+                "matched_skills": matched,
+                "missing_needs": missing,
+            },
+            [f"Missing skills for: {', '.join(missing)}."],
         )
 
     return (
         {
-            "status": CANNOT_ASSESS,
-            "note": "Could not confirm a direct skill match from the current project details.",
+            "status": "gap",
+            "note": f"No saved profile skills match the project needs ({', '.join(missing) or 'unspecified'}).",
+            "matched_skills": [],
+            "missing_needs": missing,
         },
-        ["Review confirmed deliverables against your profile skills."],
+        [f"Skill gap: profile does not cover {', '.join(missing) or 'the requested deliverables'}."],
     )
 
 
 def _parse_budget_amount(texts: list[str], default_currency: str) -> tuple[Decimal | None, str | None]:
+    """Scan texts in order (newest first) and return the latest stated budget amount."""
+    def _apply_multiplier(num_str: str, suffix: str | None) -> Decimal | None:
+        try:
+            val = Decimal(num_str.replace(",", ""))
+        except InvalidOperation:
+            return None
+        suf = (suffix or "").lower()
+        if suf == "k":
+            val *= Decimal("1000")
+        elif suf in ("lakh", "lakhs", "lac", "lacs"):
+            val *= Decimal("100000")
+        return val
+
     for text in texts:
+        if not text or not text.strip():
+            continue
         if RANGE_PATTERN.search(text):
-            return None, None
-        detected_currency: str | None = None
-        for pat, curr in CURRENCY_PATTERNS:
-            if re.search(pat, text, re.IGNORECASE):
-                detected_currency = curr
-                break
+            continue
 
-        def _apply_multiplier(num_str: str, suffix: str | None) -> Decimal | None:
-            try:
-                val = Decimal(num_str.replace(",", ""))
-            except InvalidOperation:
-                return None
-            suf = (suffix or "").lower()
-            if suf == "k":
-                val *= Decimal("1000")
-            elif suf in ("lakh", "lakhs", "lac", "lacs"):
-                val *= Decimal("100000")
-            return val
+        matches = list(re.finditer(
+            r"(?:(₹|rs\.?|inr|usd|\$|eur|€|gbp|£)\s*([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?)?\b"
+            r"|([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?)?\s*(inr|rs\.?|usd|eur|gbp)\b)",
+            text,
+            re.IGNORECASE,
+        ))
+        if matches:
+            last = matches[-1]
+            if last.group(1):
+                raw_curr, num_str, suf = last.group(1), last.group(2), last.group(3)
+            else:
+                num_str, suf, raw_curr = last.group(4), last.group(5), last.group(6)
+            detected_currency = default_currency
+            for pat, curr in CURRENCY_PATTERNS:
+                if re.search(pat, raw_curr, re.IGNORECASE):
+                    detected_currency = curr
+                    break
+            val = _apply_multiplier(num_str, suf)
+            if val is not None:
+                return val, detected_currency
 
-        if detected_currency is not None:
-            match = re.search(
-                r"(?:₹|rs\.?|inr|usd|\$|eur|€|gbp|£)\s*([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?)?\b",
-                text,
-                re.IGNORECASE,
-            )
-            if not match:
-                match = re.search(
-                    r"([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?)?\s*(?:inr|rs\.?|usd|eur|gbp)",
-                    text,
-                    re.IGNORECASE,
-                )
-            if match:
-                val = _apply_multiplier(match.group(1), match.group(2))
-                return (val, detected_currency) if val is not None else (None, None)
-        else:
-            plain_match = re.fullmatch(r"\s*([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?)?\s*", text, re.IGNORECASE)
-            if plain_match:
-                val = _apply_multiplier(plain_match.group(1), plain_match.group(2))
-                return (val, default_currency) if val is not None else (None, None)
+        plain_match = re.fullmatch(r"\s*([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?)?\s*", text, re.IGNORECASE)
+        if plain_match:
+            val = _apply_multiplier(plain_match.group(1), plain_match.group(2))
+            if val is not None:
+                return val, default_currency
     return None, None
 
 
@@ -219,14 +352,24 @@ def _assess_budget(
     profile: Profile | None,
     points: list[Point],
     answered_questions: list[Question],
+    sources: list[Source],
     estimated_hours: float | None,
 ) -> tuple[dict[str, Any], list[str]]:
     currency = profile.currency if profile and profile.currency else "INR"
-    budget_texts = _collect_resolved_texts(
-        points,
-        answered_questions,
-        categories=(PointCategory.BUDGET,),
-        checklist_keys=("budget",),
+    budget_texts: list[str] = []
+    for s in reversed(sources):
+        if s.raw_text and s.raw_text.strip():
+            budget_texts.append(s.raw_text.strip())
+    for q in reversed(answered_questions):
+        if q.answer.strip() and (q.category in (PointCategory.BUDGET, "price", "budget")):
+            budget_texts.append(q.answer.strip())
+    budget_texts.extend(
+        _collect_resolved_texts(
+            points,
+            answered_questions,
+            categories=(PointCategory.BUDGET,),
+            checklist_keys=("budget",),
+        )
     )
     client_budget, budget_currency = _parse_budget_amount(budget_texts, currency)
 
@@ -452,8 +595,9 @@ def compute_project_fit(
     """Compute a deterministic fit report for a project against the user's profile."""
     ref_today = today or timezone.localdate()
     points = list(project.points.all())
+    sources = list(project.sources.order_by("received_at"))
     answered_questions = list(
-        project.questions.filter(status=QuestionStatus.ANSWERED).exclude(answer="")
+        project.questions.filter(status=QuestionStatus.ANSWERED).exclude(answer="").order_by("created_at")
     )
 
     completeness_score = (
@@ -462,8 +606,8 @@ def compute_project_fit(
         else calculate_completeness_score(points, project.project_type)
     )
 
-    skills_res, skills_risks = _assess_skills(project, profile, points, answered_questions)
-    budget_res, budget_risks = _assess_budget(profile, points, answered_questions, estimated_hours)
+    skills_res, skills_risks = _assess_skills(project, profile, points, answered_questions, sources)
+    budget_res, budget_risks = _assess_budget(profile, points, answered_questions, sources, estimated_hours)
     deadline_res, deadline_risks = _assess_deadline(profile, points, answered_questions, estimated_hours, ref_today)
 
     risks = [*skills_risks, *budget_risks, *deadline_risks]
