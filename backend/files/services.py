@@ -160,6 +160,26 @@ def extract_text_from_uploaded_file(uploaded_file) -> tuple[str, str]:
 
         return full_text, SourceType.PDF
 
+    # Word documents (.docx): extract text from word/document.xml using stdlib zipfile
+    if lower_name.endswith(".docx"):
+        import zipfile
+        import xml.etree.ElementTree as ET
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+                xml_bytes = zf.read("word/document.xml")
+            root = ET.fromstring(xml_bytes)
+            paragraphs = []
+            for p in root.iter():
+                if p.tag.endswith("}p"):
+                    texts = [t.text for t in p.iter() if t.tag.endswith("}t") and t.text]
+                    if texts:
+                        paragraphs.append("".join(texts))
+            doc_text = "\n".join(paragraphs).strip()
+            if doc_text:
+                return doc_text, SourceType.PASTE
+        except Exception:
+            pass
+
     # Common plain-text / markup formats
     text_exts = (".md", ".csv", ".json", ".log", ".eml", ".tsv", ".xml", ".yaml", ".yml", ".html", ".htm")
     if lower_name.endswith(text_exts):
