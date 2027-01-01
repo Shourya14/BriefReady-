@@ -175,10 +175,10 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
           </h3>
           {brief && (
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
                 isAgreed
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-slate-100 text-slate-600"
+                  ? "bg-[#DFF2EA] text-[#1C1E26]"
+                  : "bg-[#FEF4D8] text-[#1C1E26]"
               }`}
             >
               {isAgreed && <Lock className="h-3 w-3" />}
@@ -290,7 +290,7 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
           </div>
         </div>
       ) : (
-        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-sm">
+        <div className="space-y-4 rounded-xl border border-[#E3DDD3] bg-white p-4 text-sm">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
               Goal
