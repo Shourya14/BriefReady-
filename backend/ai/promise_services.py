@@ -18,8 +18,7 @@ from pydantic import ValidationError
 
 from core.models import Brief, Point, PointCategory, PointLabel, Project, Question, QuestionStatus
 
-from .date_utils import MONTH_MAP, _parse_due_date
-from .fit_services import CURRENCY_PATTERNS, RANGE_PATTERN, _parse_budget_amount
+from .fit_services import CURRENCY_PATTERNS, MONTH_MAP, RANGE_PATTERN, _parse_budget_amount, _parse_due_date
 from .schemas import PromiseCheckResult, PromiseFlag
 from .services import GEMINI_TIMEOUT_SECONDS, GeminiConfigError, GeminiServiceError, verify_quote_in_text
 
@@ -56,11 +55,11 @@ _NUMBER_WORDS = {
 
 _MONEY_SPAN_PATTERNS = [
     re.compile(
-        r"(?:₹|rs\.?|inr|usd|\$|eur|€|gbp|£)\s*[\d,]+(?:\.\d+)?",
+        r"(?:₹|rs\.?|inr|usd|\$|eur|€|gbp|£)\s*[\d,]+(?:\.\d+)?\s*(?:k|lakhs?|lacs?)?\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b[\d,]+(?:\.\d+)?\s*(?:inr|rs\.?|usd|eur|gbp)\b",
+        r"\b[\d,]+(?:\.\d+)?\s*(?:k|lakhs?|lacs?)?\s*(?:inr|rs\.?|usd|eur|gbp)\b",
         re.IGNORECASE,
     ),
 ]
