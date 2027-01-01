@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { FilePlus2, Plus } from "lucide-react";
+import Link from "next/link";
+import { FilePlus2, LogIn, Plus } from "lucide-react";
 import type { TabKey } from "@/lib/types";
 import {
   LiquidHeartButton,
@@ -101,6 +102,15 @@ export default function ProjectsDeskView({
 
           <div className="flex flex-1 items-center justify-end gap-3">
             <SearchExpand value={search} onChange={setSearch} />
+            {!isSignedIn && (
+              <Link
+                href="/login"
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#E3DDD3] bg-white px-4 text-xs font-semibold text-[#1C1E26] transition-colors hover:bg-[#F5F1EA]"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign in
+              </Link>
+            )}
             <MagneticButton
               type="button"
               onClick={onNewProject}
