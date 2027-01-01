@@ -56,8 +56,11 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [goalDraft, setGoalDraft] = useState("");
+  const [deliverablesDraft, setDeliverablesDraft] = useState("");
   const [deadlineDraft, setDeadlineDraft] = useState("");
   const [priceDraft, setPriceDraft] = useState("");
+  const [revisionsDraft, setRevisionsDraft] = useState("");
+  const [doneTestsDraft, setDoneTestsDraft] = useState("");
   const [promiseDraft, setPromiseDraft] = useState("");
   const [promiseResult, setPromiseResult] = useState<{ flags: { phrase: string; reason: string }[] } | null>(null);
   const [checkingPromise, setCheckingPromise] = useState(false);
@@ -123,8 +126,17 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
             content: {
               ...currentContent,
               goal: goalDraft.trim(),
+              deliverables: deliverablesDraft
+                .split("\n")
+                .map((s) => s.trim())
+                .filter(Boolean),
               deadline: deadlineDraft.trim(),
               price: priceDraft.trim(),
+              revisions: revisionsDraft.trim(),
+              done_tests: doneTestsDraft
+                .split("\n")
+                .map((s) => s.trim())
+                .filter(Boolean),
             },
           }),
         }
@@ -214,8 +226,13 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
                 type="button"
                 onClick={() => {
                   setGoalDraft(fields.goal || "");
+                  setDeliverablesDraft(
+                    Array.isArray(fields.deliverables) ? (fields.deliverables as string[]).join("\n") : ""
+                  );
                   setDeadlineDraft(fields.deadline || "");
                   setPriceDraft(fields.price || "");
+                  setRevisionsDraft(typeof fields.revisions === "string" ? fields.revisions : "");
+                  setDoneTestsDraft((fields.done_tests ?? []).join("\n"));
                   setEditing((v) => !v);
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
@@ -262,7 +279,16 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
               className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-medium text-slate-600">Deliverables (one per line)</label>
+            <textarea
+              value={deliverablesDraft}
+              onChange={(e) => setDeliverablesDraft(e.target.value)}
+              rows={3}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="text-xs font-medium text-slate-600">Deadline</label>
               <input
@@ -281,6 +307,24 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
                 className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
               />
             </div>
+            <div>
+              <label className="text-xs font-medium text-slate-600">Revisions</label>
+              <input
+                type="text"
+                value={revisionsDraft}
+                onChange={(e) => setRevisionsDraft(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-xs font-medium text-slate-600">Done means tests (one per line)</label>
+            <textarea
+              value={doneTestsDraft}
+              onChange={(e) => setDoneTestsDraft(e.target.value)}
+              rows={3}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+            />
           </div>
           <div className="flex gap-2">
             <button

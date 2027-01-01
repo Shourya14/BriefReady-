@@ -1032,6 +1032,50 @@ export default function AppShell() {
             </div>
           </header>
 
+          {/* Next-step bar (from saved data, no AI call) */}
+          {!showProfile && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E3DDD3] bg-[#F5F1EA] px-4 py-2 text-xs">
+              <span className="text-[#1C1E26]">
+                <strong className="font-semibold text-[#C24926]">Next step:</strong>{" "}
+                {!activeRealProject && isSignedIn
+                  ? "Create or select a project, then paste the client's request."
+                  : activeRealProject?.status === "agreed"
+                  ? "Brief is agreed — check incoming scope changes or send a status update."
+                  : (activeRealProject?.completeness_score ?? 0) === 0
+                  ? "Paste the client's request in chat and click Send to analyse it."
+                  : (activeRealProject?.completeness_score ?? 0) < 100
+                  ? "Answer open client questions or review your fit report before drafting."
+                  : "Create and agree on the draft brief."}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const target: TabKey =
+                    activeRealProject?.status === "agreed"
+                      ? "changes"
+                      : (activeRealProject?.completeness_score ?? 0) === 0
+                      ? "request"
+                      : (activeRealProject?.completeness_score ?? 0) < 100
+                      ? "questions"
+                      : "brief";
+                  setActiveTab(target);
+                  if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                    setMobilePanelOpen(true);
+                  }
+                }}
+                className="rounded-full border border-[#E3DDD3] bg-white px-3 py-1 text-[11px] font-semibold text-[#1C1E26] hover:bg-[#FAF8F4]"
+              >
+                {activeRealProject?.status === "agreed"
+                  ? "Open Changes"
+                  : (activeRealProject?.completeness_score ?? 0) === 0
+                  ? "Open Request"
+                  : (activeRealProject?.completeness_score ?? 0) < 100
+                  ? "Open Questions"
+                  : "Open Brief"}
+              </button>
+            </div>
+          )}
+
           {/* Centre chat + Desktop right panel */}
           <div className="flex min-h-0 flex-1 bg-[#FAF8F4]">
             <main className="min-w-0 flex-1 bg-[#FAF8F4]">
