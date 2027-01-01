@@ -10,6 +10,31 @@ from .schemas import BriefContent
 
 TO_BE_CONFIRMED = "To be confirmed"
 
+UNRESOLVED_ANSWERS = {
+    "",
+    "not sure",
+    "i'm not sure",
+    "im not sure",
+    "unsure",
+    "tbd",
+    "tbc",
+    "to be confirmed",
+    "unknown",
+    "don't know",
+    "dont know",
+    "not decided",
+    "undecided",
+    "maybe",
+    "later",
+    "n/a",
+    "none",
+}
+
+
+def is_resolved_answer(answer: str | None) -> bool:
+    clean = " ".join((answer or "").strip().lower().rstrip(".!?").split())
+    return bool(clean) and clean not in UNRESOLVED_ANSWERS
+
 GENERIC_WORKFLOW_STEPS: dict[str, list[str]] = {
     ProjectType.GRAPHIC_DESIGN: [
         "Clarify open points (proposal)",
@@ -37,9 +62,9 @@ def _is_point_resolved(point: Point, answered_questions: list[Question]) -> bool
     if point.label == PointLabel.CONFIRMED:
         return True
     for q in answered_questions:
-        if q.point_id == point.id and q.answer.strip():
+        if q.point_id == point.id and is_resolved_answer(q.answer):
             return True
-        if q.category and (q.category == point.category or q.category == point.checklist_key) and q.answer.strip():
+        if q.category and (q.category == point.category or q.category == point.checklist_key) and is_resolved_answer(q.answer):
             return True
     return False
 
@@ -62,7 +87,7 @@ def _resolve_values(
 
     for q in answered_questions:
         ans = q.answer.strip()
-        if not ans:
+        if not is_resolved_answer(ans):
             continue
         linked_pt = point_by_id.get(q.point_id) if q.point_id else None
         matches_q = q.category in categories or q.category in checklist_keys

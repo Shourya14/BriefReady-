@@ -1,9 +1,11 @@
 """Pydantic schemas for structured brief content (Owner: Om)."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class BriefContent(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     goal: str = "To be confirmed"
     deliverables: list[str] = Field(default_factory=list)
     features: list[str] = Field(default_factory=list)

@@ -26,7 +26,7 @@ from core.models import (
 from core.permissions import get_owned_project_or_404
 
 from .schemas import BriefContent
-from .services import generate_brief_content
+from .services import generate_brief_content, is_resolved_answer
 
 
 def _serialize_point(point: Point) -> dict:
@@ -208,9 +208,14 @@ class QuestionDetailView(APIView):
 
         question.save()
         if question.status == QuestionStatus.ANSWERED or (question.answer or "").strip():
-            if question.point is not None and question.point.label != PointLabel.CONFIRMED:
-                question.point.label = PointLabel.CONFIRMED
-                question.point.save(update_fields=["label", "updated_at"])
+            if is_resolved_answer(question.answer):
+                if question.point is not None and question.point.label != PointLabel.CONFIRMED:
+                    question.point.label = PointLabel.CONFIRMED
+                    question.point.save(update_fields=["label", "updated_at"])
+            else:
+                if question.point is not None and question.point.label == PointLabel.CONFIRMED:
+                    question.point.label = PointLabel.UNCLEAR
+                    question.point.save(update_fields=["label", "updated_at"])
             project.completeness_score = calculate_completeness_score(
                 Point.objects.filter(project=project), project.project_type
             )
