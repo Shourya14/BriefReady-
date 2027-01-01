@@ -188,15 +188,15 @@ export default function AppShell() {
 
     loadSignedInUser();
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!session) {
         setAuthUser(null);
         clearWorkspaceCache();
         setActiveProjectId(SAMPLE_PROJECTS[0].id);
         setActiveChatId(SAMPLE_PROJECTS[0].chats[0].id);
         setProjectType(SAMPLE_PROJECTS[0].project_type);
-      } else {
-        clearWorkspaceCache();
+      } else if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+        // Do not wipe projects on TOKEN_REFRESHED / same-user session events.
         loadSignedInUser();
       }
     });
@@ -210,9 +210,15 @@ export default function AppShell() {
   // Fetch real projects & chats whenever authUser becomes active or changes
   useEffect(() => {
     if (!authUser?.id) return;
-    clearWorkspaceCache();
     loadSignedInSidebar();
-  }, [authUser?.id, clearWorkspaceCache, loadSignedInSidebar]);
+    const handleProjectUpdated = () => {
+      loadSignedInSidebar();
+    };
+    window.addEventListener("briefready:project-updated", handleProjectUpdated);
+    return () => {
+      window.removeEventListener("briefready:project-updated", handleProjectUpdated);
+    };
+  }, [authUser?.id, loadSignedInSidebar]);
 
   async function handleSignOut() {
     const supabase = createClient();
