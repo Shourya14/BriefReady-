@@ -1,0 +1,445 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your projects — BriefReady</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C24926',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#A93715',
+        'surface': '#FAF8F4',
+        'surface-card': '#FFFFFF',
+        'surface-panel': '#F5F1EA',
+        'on-surface': '#1C1E26',
+        'on-surface-muted': '#525666',
+        'outline': '#E3DDD3',
+        'outline-strong': '#C9C0B2',
+        'frame-navy': '#1C1E2F',
+        'on-frame-navy': '#FAF8F4',
+        'accent-blue': '#E5ECFC',
+        'accent-mint': '#DFF2EA',
+        'accent-butter': '#FEF4D8',
+        'accent-peach': '#FDE8DF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Serif"', 'sans-serif'],
+        'headline': ['"Instrument Serif"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'card-lift': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-lift': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-lift': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    /* Tactile paper shadows without heavy 3D */
+    .paper-card {
+      box-shadow: 0 4px 16px rgba(28, 30, 38, 0.06), 0 1px 3px rgba(28, 30, 38, 0.04);
+    }
+    .paper-card:hover {
+      box-shadow: 0 14px 28px rgba(28, 30, 38, 0.10), 0 4px 10px rgba(28, 30, 38, 0.05);
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-accent-peach selection:text-on-surface">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <header class="w-full border-b border-outline bg-surface">
+      <div class="max-w-[1200px] mx-auto px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-lg">
+        <!-- Brand & Primary Nav -->
+        <div class="flex items-center gap-section">
+          <a href="#top" class="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-sm">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-primary" aria-hidden="true"></span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">BriefReady</span>
+          </a>
+
+          <nav aria-label="Primary" class="flex items-center gap-gutter-lg">
+            <a href="#projects" aria-current="page" class="relative py-gutter-xs text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Projects</span>
+              <span class="absolute left-0 right-0 -bottom-1 h-0.5 bg-primary rounded-full" aria-hidden="true"></span>
+            </a>
+            <a href="#profile" class="py-gutter-xs text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Profile</span>
+            </a>
+          </nav>
+        </div>
+
+        <!-- Primary Action -->
+        <div>
+          <!-- COMPONENT: button-with-icon -->
+          <button id="new-project-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm bg-primary text-on-primary hover:bg-primary-hover active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-full px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">New project</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Studio Workspace -->
+    <main class="flex-1 w-full max-w-[1200px] mx-auto px-gutter-xl py-gutter-xl flex flex-col justify-center">
+
+      <!-- Dark Navy Frame holding the Large Cream Panel -->
+      <section aria-labelledby="page-title" class="bg-frame-navy rounded-xl p-gutter-lg md:p-gutter-xl">
+        <div class="bg-surface rounded-lg border border-outline p-gutter-xl md:p-section">
+
+          <!-- Panel Header -->
+          <div class="flex flex-wrap items-end justify-between gap-gutter-md mb-gutter-xl pb-gutter-lg border-b border-outline">
+            <div>
+              <h1 id="page-title" data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-display text-display-lg text-on-surface text-balance">Your projects</h1>
+              <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted mt-gutter-xs">Drag a project card to the desk on the right, or click any card to open its brief.</p>
+            </div>
+            <div class="flex items-center gap-gutter-sm">
+              <!-- COMPONENT: badge-numeric -->
+              <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center bg-accent-peach text-on-surface rounded-full px-gutter-md py-gutter-xs tabular-nums">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">3 active</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Split Workspace: Left Fanned Cards / Right Drop Area -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+
+            <!-- Left Side: Three Project Cards Fanned Like Paper in a Hand -->
+            <div class="lg:col-span-7 flex items-center justify-center py-gutter-lg">
+              <div class="relative w-full max-w-[560px] min-h-[380px] flex items-center justify-center">
+
+                <!-- Card 1 (Left / Back-left) -->
+                <article role="button" tabindex="0" draggable="true" data-project-id="cake-shop" data-project-title="Cake shop logo" data-project-status="Draft" data-project-score="20" data-project-client="Mina&#39;s Bakery" data-project-note="Client sent a 2-line email asking for &#39;something sweet and vintage for boxes and Instagram&#39;. Needs scope, deliverables, and timeline." data-project-accent="butter" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="project-card paper-card group absolute left-0 top-10 z-10 w-60 bg-surface-card border border-outline rounded-md p-gutter-lg cursor-pointer select-none origin-bottom-left -rotate-6 hover:-translate-y-4 hover:rotate-0 hover:z-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-transform duration-card-lift ease-card-lift">
+                  <header class="mb-gutter-lg">
+                    <div class="flex items-center justify-between gap-gutter-sm mb-gutter-sm">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Mina&#39;s Bakery</span>
+                      <span class="w-2 h-2 rounded-full bg-accent-butter border border-outline" aria-hidden="true"></span>
+                    </div>
+                    <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mb-gutter-sm">Cake shop logo</h2>
+                    <div class="w-10 h-0.5 bg-primary rounded-full mb-gutter-md"></div>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Awaiting deliverables &amp; timeline confirmation.</p>
+                  </header>
+                  <div class="pt-gutter-md border-t border-outline">
+                    <div class="flex items-center gap-gutter-sm mb-gutter-sm">
+                      <!-- COMPONENT: badge-status -->
+                      <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center bg-accent-butter text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm">Draft</span>
+                      </span>
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">20%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-surface-panel rounded-full overflow-hidden">
+                      <div class="h-full bg-primary rounded-full w-[20%]"></div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Card 2 (Center) -->
+                <article role="button" tabindex="0" draggable="true" data-project-id="roastery-web" data-project-title="Roastery website" data-project-status="In review" data-project-score="65" data-project-client="Alder Coffee Co." data-project-note="Turned a 400-word voice memo into a 5-page site brief. Client is reviewing the wholesale ordering section and launch date." data-project-accent="blue" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="project-card paper-card group absolute left-1/2 -translate-x-1/2 top-4 z-20 w-60 bg-surface-card border border-outline rounded-md p-gutter-lg cursor-pointer select-none origin-bottom -rotate-1 hover:-translate-y-4 hover:rotate-0 hover:z-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-transform duration-card-lift ease-card-lift">
+                  <header class="mb-gutter-lg">
+                    <div class="flex items-center justify-between gap-gutter-sm mb-gutter-sm">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Alder Coffee Co.</span>
+                      <span class="w-2 h-2 rounded-full bg-accent-blue border border-outline" aria-hidden="true"></span>
+                    </div>
+                    <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mb-gutter-sm">Roastery website</h2>
+                    <div class="w-10 h-0.5 bg-primary rounded-full mb-gutter-md"></div>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Wholesale flow &amp; photography scope drafted.</p>
+                  </header>
+                  <div class="pt-gutter-md border-t border-outline">
+                    <div class="flex items-center gap-gutter-sm mb-gutter-sm">
+                      <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center bg-accent-blue text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm">In review</span>
+                      </span>
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">65%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-surface-panel rounded-full overflow-hidden">
+                      <div class="h-full bg-primary rounded-full w-[65%]"></div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Card 3 (Right / Front-right) -->
+                <article role="button" tabindex="0" draggable="true" data-project-id="ceramics-shop" data-project-title="Ceramics studio shop" data-project-status="Agreed" data-project-score="100" data-project-client="Kestrel Clay" data-project-note="Scope, 3 milestone dates, and fixed fee agreed by both sides. Ready for kickoff." data-project-accent="mint" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="project-card paper-card group absolute right-0 top-12 z-30 w-60 bg-surface-card border border-outline rounded-md p-gutter-lg cursor-pointer select-none origin-bottom-right rotate-6 hover:-translate-y-4 hover:rotate-0 hover:z-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-transform duration-card-lift ease-card-lift">
+                  <header class="mb-gutter-lg">
+                    <div class="flex items-center justify-between gap-gutter-sm mb-gutter-sm">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Kestrel Clay</span>
+                      <span class="w-2 h-2 rounded-full bg-accent-mint border border-outline" aria-hidden="true"></span>
+                    </div>
+                    <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mb-gutter-sm">Ceramics studio shop</h2>
+                    <div class="w-10 h-0.5 bg-primary rounded-full mb-gutter-md"></div>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Signed off on scope, milestones, and fee.</p>
+                  </header>
+                  <div class="pt-gutter-md border-t border-outline">
+                    <div class="flex items-center gap-gutter-sm mb-gutter-sm">
+                      <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center bg-accent-mint text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm">Agreed</span>
+                      </span>
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">100%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-surface-panel rounded-full overflow-hidden">
+                      <div class="h-full bg-primary rounded-full w-full"></div>
+                    </div>
+                  </div>
+                </article>
+
+              </div>
+            </div>
+
+            <!-- Right Side: Large Dashed Drop Area -->
+            <div class="lg:col-span-5">
+              <div id="drop-zone" tabindex="0" aria-label="Drop a project here to open it" class="min-h-[380px] rounded-lg border-2 border-dashed border-outline-strong bg-surface-panel p-gutter-xl flex flex-col items-center justify-center text-center transition-colors duration-state-change ease-state-change">
+                <!-- Empty / Resting Drop Prompt -->
+                <div id="drop-empty-state" class="flex flex-col items-center max-w-xs">
+                  <div class="w-12 h-12 rounded-full bg-accent-peach flex items-center justify-center mb-gutter-md">
+                    <span class="material-symbols-outlined text-on-surface text-headline-md" aria-hidden="true">note_add</span>
+                  </div>
+                  <p data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mb-gutter-sm">Drop a project here to open it</p>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted text-pretty">
+                    Drag any notebook card from the left, or click a card directly to inspect its brief.
+                  </p>
+                </div>
+
+                <!-- Opened Project Preview State (shown on drop or click) -->
+                <div id="drop-active-state" hidden class="w-full text-left flex flex-col justify-between gap-gutter-lg">
+                  <div>
+                    <div class="flex items-center justify-between gap-gutter-sm mb-gutter-md">
+                      <span id="opened-client" data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Mina&#39;s Bakery</span>
+                      <span id="opened-status-pill" class="inline-flex items-center bg-accent-butter text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                        <span id="opened-status" data-design-text-token="label-sm" class="font-label text-label-sm">Draft</span>
+                      </span>
+                    </div>
+                    <h2 id="opened-title" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface mb-gutter-sm">Cake shop logo</h2>
+                    <div class="w-12 h-0.5 bg-primary rounded-full mb-gutter-md"></div>
+                    <p id="opened-note" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted text-pretty mb-gutter-lg">
+                      Client sent a 2-line email asking for &#39;something sweet and vintage for boxes and Instagram&#39;.
+                    </p>
+                    <div class="bg-surface-card border border-outline rounded-md p-gutter-md">
+                      <div class="flex items-center justify-between mb-gutter-xs">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Brief completeness</span>
+                        <span id="opened-score" data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">20%</span>
+                      </div>
+                      <div class="w-full h-2 bg-surface-panel rounded-full overflow-hidden">
+                        <div id="opened-bar" class="h-full bg-primary rounded-full w-[20%]"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center justify-between gap-gutter-md pt-gutter-sm">
+                    <button id="clear-drop-btn" type="button" class="inline-flex items-center justify-center bg-surface-card text-on-surface border border-outline hover:bg-surface rounded-full px-gutter-md py-gutter-xs transition-colors duration-state-change ease-state-change cursor-pointer">
+                      <span data-design-text-token="label-md" class="font-label text-label-md">Clear desk</span>
+                    </button>
+                    <button type="button" class="inline-flex items-center justify-center gap-gutter-xs bg-primary text-on-primary hover:bg-primary-hover rounded-full px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change cursor-pointer">
+                      <span data-design-text-token="label-lg" class="font-label text-label-lg">Open brief</span>
+                      <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- New Project Modal (Hidden on initial load) -->
+    <div id="new-project-modal" hidden class="fixed inset-0 z-50 bg-frame-navy/60 flex items-center justify-center p-gutter-lg" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="w-full max-w-lg bg-surface border border-outline rounded-lg p-gutter-xl">
+        <div class="flex items-center justify-between mb-gutter-lg">
+          <h2 id="modal-title" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Start a new brief</h2>
+          <button id="close-modal-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close dialog" class="inline-flex items-center justify-center w-10 h-10 bg-surface-card text-on-surface border border-outline hover:bg-surface-panel rounded-full cursor-pointer">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div class="mb-gutter-lg">
+          <label for="client-message-input" class="block mb-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Paste your client&#39;s message</span>
+          </label>
+          <textarea id="client-message-input" rows="4" placeholder="e.g. Hey! We need a logo for our new cake shop, something warm and handmade..." class="w-full rounded-md border border-outline bg-surface-card p-gutter-md font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-primary"></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-gutter-md">
+          <button id="cancel-modal-btn" type="button" class="inline-flex items-center justify-center bg-surface-card text-on-surface border border-outline hover:bg-surface-panel rounded-full px-gutter-lg py-gutter-sm cursor-pointer">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Cancel</span>
+          </button>
+          <button id="create-brief-btn" type="button" class="inline-flex items-center justify-center bg-primary text-on-primary hover:bg-primary-hover rounded-full px-gutter-lg py-gutter-sm cursor-pointer">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Create draft brief</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      const cards = document.querySelectorAll('.project-card');
+      const dropZone = document.getElementById('drop-zone');
+      const emptyState = document.getElementById('drop-empty-state');
+      const activeState = document.getElementById('drop-active-state');
+      const clearBtn = document.getElementById('clear-drop-btn');
+
+      const openedTitle = document.getElementById('opened-title');
+      const openedClient = document.getElementById('opened-client');
+      const openedStatus = document.getElementById('opened-status');
+      const openedStatusPill = document.getElementById('opened-status-pill');
+      const openedNote = document.getElementById('opened-note');
+      const openedScore = document.getElementById('opened-score');
+      const openedBar = document.getElementById('opened-bar');
+
+      const accentClasses = {
+        butter: 'bg-accent-butter',
+        blue: 'bg-accent-blue',
+        mint: 'bg-accent-mint',
+        peach: 'bg-accent-peach'
+      };
+
+      function openProjectFromDataset(ds) {
+        openedTitle.textContent = ds.projectTitle || 'Untitled project';
+        openedClient.textContent = ds.projectClient || '';
+        openedStatus.textContent = ds.projectStatus || 'Draft';
+        openedNote.textContent = ds.projectNote || '';
+        const score = Number(ds.projectScore || 0);
+        openedScore.textContent = score + '%';
+        openedBar.style.width = score + '%';
+
+        openedStatusPill.className = 'inline-flex items-center text-on-surface rounded-full px-gutter-md py-gutter-xs ' + (accentClasses[ds.projectAccent] || 'bg-accent-butter');
+
+        emptyState.setAttribute('hidden', '');
+        activeState.removeAttribute('hidden');
+        dropZone.classList.remove('bg-surface-panel', 'border-dashed', 'border-outline-strong');
+        dropZone.classList.add('bg-surface-card', 'border-solid', 'border-outline');
+      }
+
+      function resetDropZone() {
+        activeState.setAttribute('hidden', '');
+        emptyState.removeAttribute('hidden');
+        dropZone.classList.add('bg-surface-panel', 'border-dashed', 'border-outline-strong');
+        dropZone.classList.remove('bg-surface-card', 'border-solid', 'border-outline');
+      }
+
+      let draggedDataset = null;
+
+      cards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          openProjectFromDataset(card.dataset);
+        });
+
+        card.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openProjectFromDataset(card.dataset);
+          }
+        });
+
+        card.addEventListener('dragstart', function (e) {
+          draggedDataset = card.dataset;
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', card.dataset.projectId || '');
+          }
+        });
+      });
+
+      dropZone.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        dropZone.classList.add('border-primary', 'bg-accent-peach');
+      });
+
+      dropZone.addEventListener('dragleave', function () {
+        dropZone.classList.remove('border-primary', 'bg-accent-peach');
+      });
+
+      dropZone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        dropZone.classList.remove('border-primary', 'bg-accent-peach');
+        if (draggedDataset) {
+          openProjectFromDataset(draggedDataset);
+          draggedDataset = null;
+        }
+      });
+
+      clearBtn.addEventListener('click', resetDropZone);
+
+      // Modal controls
+      const newBtn = document.getElementById('new-project-btn');
+      const modal = document.getElementById('new-project-modal');
+      const closeModalBtn = document.getElementById('close-modal-btn');
+      const cancelModalBtn = document.getElementById('cancel-modal-btn');
+      const createBriefBtn = document.getElementById('create-brief-btn');
+
+      function closeModal() {
+        modal.setAttribute('hidden', '');
+      }
+
+      newBtn.addEventListener('click', function () {
+        modal.removeAttribute('hidden');
+      });
+      closeModalBtn.addEventListener('click', closeModal);
+      cancelModalBtn.addEventListener('click', closeModal);
+      createBriefBtn.addEventListener('click', closeModal);
+    })();
+  </script>
+
+
+</body></html>

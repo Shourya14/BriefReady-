@@ -1,0 +1,324 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Brief — Agreed — BriefReady</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C24926',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#A93715',
+        'surface': '#FAF8F4',
+        'surface-card': '#FFFFFF',
+        'surface-panel': '#F5F1EA',
+        'on-surface': '#1C1E26',
+        'on-surface-muted': '#525666',
+        'outline': '#E3DDD3',
+        'outline-strong': '#C9C0B2',
+        'frame-navy': '#1C1E2F',
+        'on-frame-navy': '#FAF8F4',
+        'accent-blue': '#E5ECFC',
+        'accent-mint': '#DFF2EA',
+        'accent-butter': '#FEF4D8',
+        'accent-peach': '#FDE8DF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Serif"', 'sans-serif'],
+        'headline': ['"Instrument Serif"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'card-lift': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-lift': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-lift': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .paper-doc {
+      box-shadow: 0 4px 20px rgba(28, 30, 38, 0.06), 0 1px 3px rgba(28, 30, 38, 0.04);
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-accent-peach selection:text-on-surface">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Navigation Bar (Shell parity) -->
+    <header class="w-full border-b border-outline bg-surface">
+      <div class="max-w-[1200px] mx-auto px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-section">
+          <a href="../your-projects/YourProjects.html" class="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-sm">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-primary" aria-hidden="true"></span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">BriefReady</span>
+          </a>
+
+          <nav aria-label="Primary" class="flex items-center gap-gutter-lg">
+            <a href="../your-projects/YourProjects.html" aria-current="page" class="relative py-gutter-xs text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Projects</span>
+              <span class="absolute left-0 right-0 -bottom-1 h-0.5 bg-primary rounded-full" aria-hidden="true"></span>
+            </a>
+            <a href="#profile" class="py-gutter-xs text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Profile</span>
+            </a>
+          </nav>
+        </div>
+
+        <div>
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm bg-primary text-on-primary hover:bg-primary-hover active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-full px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">New project</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Studio Workspace -->
+    <main class="flex-1 w-full max-w-[1200px] mx-auto px-gutter-xl py-gutter-lg flex flex-col">
+
+      <!-- Dark Navy Frame holding the Cream Workspace -->
+      <section aria-labelledby="brief-title" class="bg-frame-navy rounded-xl p-gutter-md md:p-gutter-lg">
+        <div class="bg-surface rounded-lg border border-outline p-gutter-lg md:p-gutter-xl">
+
+          <!-- Document Action Bar (Locked State) -->
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md pb-gutter-lg mb-gutter-xl border-b border-outline">
+            <div class="flex items-center gap-gutter-md">
+              <a href="../project-workspace/ProjectWorkspace.html" class="inline-flex items-center gap-gutter-xs text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Workspace</span>
+              </a>
+              <span class="text-outline" aria-hidden="true">/</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Cake shop logo</span>
+              <span class="inline-flex items-center gap-gutter-xs bg-accent-mint text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                <span class="material-symbols-outlined text-label-md" aria-hidden="true">lock</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Agreed · v1.0</span>
+              </span>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm">
+              <button type="button" disabled aria-disabled="true" class="inline-flex items-center justify-center gap-gutter-xs bg-surface-panel text-on-surface-muted border border-outline opacity-60 rounded-full px-gutter-lg py-gutter-sm cursor-not-allowed">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">lock</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Editing locked</span>
+              </button>
+              <button type="button" disabled aria-disabled="true" class="inline-flex items-center justify-center gap-gutter-xs bg-accent-mint text-on-surface border border-outline rounded-full px-gutter-lg py-gutter-sm cursor-default">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Agreed</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Document + Version History Grid -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+            <!-- Left / Center: Clean Paper Document with "Agreed" Rubber Stamp -->
+            <article class="relative lg:col-span-8 paper-doc bg-surface-card border border-outline rounded-md p-gutter-xl md:p-section">
+
+              <!-- Tactile "Agreed" Rubber Stamp -->
+              <div aria-label="Agreed rubber stamp" class="absolute top-gutter-xl right-gutter-xl -rotate-6 border-2 border-primary rounded-DEFAULT px-gutter-lg py-gutter-sm bg-surface-card select-none">
+                <div class="border border-primary rounded-sm px-gutter-md py-gutter-xs text-center">
+                  <span data-design-text-token="headline-md" class="font-headline text-headline-md text-primary tracking-wider uppercase block">Agreed</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary block">Jan 1, 2027 · Locked</span>
+                </div>
+              </div>
+
+              <header class="pb-gutter-lg mb-gutter-lg border-b border-outline pr-48">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted block mb-gutter-xs">PROJECT BRIEF · MINA&#39;S BAKERY</span>
+                <h1 id="brief-title" data-design-text-token="display-lg" class="font-display text-display-lg text-on-surface mb-gutter-sm">Cake shop logo</h1>
+                <div class="w-12 h-0.5 bg-primary rounded-full"></div>
+              </header>
+
+              <!-- Structured Brief Sections (Locked & Confirmed) -->
+              <div class="flex flex-col gap-gutter-lg">
+
+                <!-- Goal -->
+                <section class="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm pb-gutter-md border-b border-outline">
+                  <h2 data-design-text-token="label-md" class="md:col-span-4 font-label text-label-md text-on-surface-muted">Goal</h2>
+                  <p data-design-text-token="body-lg" class="md:col-span-8 font-body text-body-lg text-on-surface text-pretty">
+                    Design a simple, modern logo for Mina&#39;s Bakery that reads clearly on cake boxes, storefront signage, and Instagram.
+                  </p>
+                </section>
+
+                <!-- Deliverables -->
+                <section class="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm pb-gutter-md border-b border-outline">
+                  <h2 data-design-text-token="label-md" class="md:col-span-4 font-label text-label-md text-on-surface-muted">Deliverables</h2>
+                  <div class="md:col-span-8 flex flex-col gap-gutter-xs">
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Primary logo mark, horizontal wordmark, and single-color box stamp.</p>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Final files: SVG, print-ready PDF, and transparent PNGs.</p>
+                  </div>
+                </section>
+
+                <!-- Deadline -->
+                <section class="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm pb-gutter-md border-b border-outline items-center">
+                  <h2 data-design-text-token="label-md" class="md:col-span-4 font-label text-label-md text-on-surface-muted">Deadline</h2>
+                  <div class="md:col-span-8">
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Feb 14, 2027 (ahead of shop opening)</p>
+                  </div>
+                </section>
+
+                <!-- Price -->
+                <section class="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm pb-gutter-md border-b border-outline items-center">
+                  <h2 data-design-text-token="label-md" class="md:col-span-4 font-label text-label-md text-on-surface-muted">Price</h2>
+                  <div class="md:col-span-8">
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface tabular-nums">$1,200 fixed (50% deposit, 50% on final delivery)</p>
+                  </div>
+                </section>
+
+                <!-- Revisions -->
+                <section class="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm pb-gutter-md border-b border-outline">
+                  <h2 data-design-text-token="label-md" class="md:col-span-4 font-label text-label-md text-on-surface-muted">Revisions</h2>
+                  <div class="md:col-span-8">
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Two rounds of consolidated feedback included</p>
+                  </div>
+                </section>
+
+                <!-- Open points -->
+                <section class="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm pb-gutter-md border-b border-outline">
+                  <h2 data-design-text-token="label-md" class="md:col-span-4 font-label text-label-md text-on-surface-muted">Open points</h2>
+                  <div class="md:col-span-8">
+                    <span class="inline-flex items-center gap-gutter-xs bg-accent-mint text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                      <span class="material-symbols-outlined text-label-md" aria-hidden="true">check</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">None — all points resolved</span>
+                    </span>
+                  </div>
+                </section>
+
+                <!-- "Done means" tests -->
+                <section class="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm">
+                  <div class="md:col-span-4 flex flex-col gap-gutter-xs items-start">
+                    <h2 data-design-text-token="label-md" class="font-label text-label-md text-on-surface-muted">&#34;Done means&#34; tests</h2>
+                    <span class="inline-flex items-center bg-accent-mint text-on-surface rounded-full px-gutter-sm py-gutter-xs">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">Confirmed</span>
+                    </span>
+                  </div>
+                  <ul class="md:col-span-8 flex flex-col gap-gutter-sm">
+                    <li class="flex items-start gap-gutter-sm bg-surface-panel border border-outline rounded-DEFAULT p-gutter-md">
+                      <span class="material-symbols-outlined text-title-md text-primary mt-0.5" aria-hidden="true">check_box</span>
+                      <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Logo stays legible at 24px for social avatars and 6cm on pastry boxes.</span>
+                    </li>
+                    <li class="flex items-start gap-gutter-sm bg-surface-panel border border-outline rounded-DEFAULT p-gutter-md">
+                      <span class="material-symbols-outlined text-title-md text-primary mt-0.5" aria-hidden="true">check_box</span>
+                      <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Client signs off on one direction and final color palette.</span>
+                    </li>
+                    <li class="flex items-start gap-gutter-sm bg-surface-panel border border-outline rounded-DEFAULT p-gutter-md">
+                      <span class="material-symbols-outlined text-title-md text-primary mt-0.5" aria-hidden="true">check_box</span>
+                      <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">All agreed print and web files delivered in a shared folder.</span>
+                    </li>
+                  </ul>
+                </section>
+
+              </div>
+            </article>
+
+            <!-- Right Rail: Version History -->
+            <aside aria-label="Version history" class="lg:col-span-4 flex flex-col gap-gutter-md">
+              <div class="bg-surface-card border border-outline rounded-md p-gutter-lg">
+                <div class="flex items-center justify-between gap-gutter-sm mb-gutter-md pb-gutter-sm border-b border-outline">
+                  <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Version history</h2>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">3 versions</span>
+                </div>
+
+                <ul class="flex flex-col gap-gutter-sm">
+                  <li class="bg-accent-mint border border-outline rounded-DEFAULT p-gutter-md">
+                    <div class="flex items-center justify-between gap-gutter-sm mb-gutter-xs">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">v1.0 · Agreed &amp; locked</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">2:20 PM</span>
+                    </div>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Stamped Agreed by Mina &amp; studio. Editing locked.</p>
+                  </li>
+                  <li class="bg-surface-panel border border-outline rounded-DEFAULT p-gutter-md">
+                    <div class="flex items-center justify-between gap-gutter-sm mb-gutter-xs">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">v0.2 · Draft</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">2:15 PM</span>
+                    </div>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Added proposed &#34;Done means&#34; tests and revision cap.</p>
+                  </li>
+                  <li class="bg-surface-card border border-outline rounded-DEFAULT p-gutter-md">
+                    <div class="flex items-center justify-between gap-gutter-sm mb-gutter-xs">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">v0.1 · Initial draft</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">1:40 PM</span>
+                    </div>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Generated from Mina&#39;s initial email.</p>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="bg-surface-panel border border-outline rounded-md p-gutter-lg">
+                <div class="flex items-center gap-gutter-xs mb-gutter-xs">
+                  <span class="material-symbols-outlined text-title-md text-on-surface" aria-hidden="true">lock</span>
+                  <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Document locked</p>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Agreed briefs cannot be edited directly. Create a change request in the workspace if scope changes.</p>
+              </div>
+            </aside>
+
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+
+</body></html>

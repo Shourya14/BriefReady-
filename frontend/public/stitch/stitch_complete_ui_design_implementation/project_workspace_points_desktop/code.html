@@ -1,0 +1,483 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project workspace — BriefReady</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C24926',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#A93715',
+        'surface': '#FAF8F4',
+        'surface-card': '#FFFFFF',
+        'surface-panel': '#F5F1EA',
+        'on-surface': '#1C1E26',
+        'on-surface-muted': '#525666',
+        'outline': '#E3DDD3',
+        'outline-strong': '#C9C0B2',
+        'frame-navy': '#1C1E2F',
+        'on-frame-navy': '#FAF8F4',
+        'accent-blue': '#E5ECFC',
+        'accent-mint': '#DFF2EA',
+        'accent-butter': '#FEF4D8',
+        'accent-peach': '#FDE8DF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Serif"', 'sans-serif'],
+        'headline': ['"Instrument Serif"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'card-lift': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-lift': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-lift': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-accent-peach selection:text-on-surface">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Navigation Bar (Shell parity with Your projects) -->
+    <header class="w-full border-b border-outline bg-surface">
+      <div class="max-w-[1200px] mx-auto px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-section">
+          <a href="../your-projects/YourProjects.html" class="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-sm">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-primary" aria-hidden="true"></span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">BriefReady</span>
+          </a>
+
+          <nav aria-label="Primary" class="flex items-center gap-gutter-lg">
+            <a href="../your-projects/YourProjects.html" aria-current="page" class="relative py-gutter-xs text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Projects</span>
+              <span class="absolute left-0 right-0 -bottom-1 h-0.5 bg-primary rounded-full" aria-hidden="true"></span>
+            </a>
+            <a href="#profile" class="py-gutter-xs text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary rounded-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Profile</span>
+            </a>
+          </nav>
+        </div>
+
+        <div>
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm bg-primary text-on-primary hover:bg-primary-hover active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-full px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">New project</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Studio Workspace -->
+    <main class="flex-1 w-full max-w-[1200px] mx-auto px-gutter-xl py-gutter-lg flex flex-col">
+
+      <!-- Dark Navy Frame holding the Three-Column Cream Panel -->
+      <section aria-labelledby="workspace-title" class="flex-1 bg-frame-navy rounded-xl p-gutter-md md:p-gutter-lg flex flex-col">
+        <div class="flex-1 bg-surface rounded-lg border border-outline grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+
+          <!-- COLUMN 1: Project Sidebar -->
+          <aside aria-label="Project sidebar" class="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-outline bg-surface-panel p-gutter-lg flex flex-col justify-between gap-gutter-lg">
+            <div>
+              <a href="../your-projects/YourProjects.html" class="inline-flex items-center gap-gutter-xs text-on-surface-muted hover:text-on-surface mb-gutter-lg transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">All projects</span>
+              </a>
+
+              <div class="mb-gutter-lg pb-gutter-lg border-b border-outline">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted block mb-gutter-xs">Mina&#39;s Bakery</span>
+                <h1 id="workspace-title" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface mb-gutter-sm">Cake shop logo</h1>
+                <div class="w-10 h-0.5 bg-primary rounded-full mb-gutter-md"></div>
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center bg-accent-butter text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Draft</span>
+                  </span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums">20% ready</span>
+                </div>
+              </div>
+
+              <div>
+                <h2 data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted mb-gutter-sm">Studio projects</h2>
+                <ul class="flex flex-col gap-gutter-xs">
+                  <li>
+                    <a href="#cake-shop" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-DEFAULT bg-surface-card border border-outline text-on-surface">
+                      <span data-design-text-token="label-md" class="font-label text-label-md">Cake shop logo</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums">20%</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a href="#roastery" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-DEFAULT hover:bg-surface-card text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                      <span data-design-text-token="label-md" class="font-label text-label-md">Roastery website</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">65%</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a href="#ceramics" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-DEFAULT hover:bg-surface-card text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+                      <span data-design-text-token="label-md" class="font-label text-label-md">Ceramics studio shop</span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">100%</span>
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="pt-gutter-md border-t border-outline">
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted text-pretty">
+                Select any point on the right to highlight matching words in the client&#39;s message.
+              </p>
+            </div>
+          </aside>
+
+          <!-- COLUMN 2: Client Request with Chat Box -->
+          <section aria-label="Client request and chat" class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-outline p-gutter-lg flex flex-col justify-between gap-gutter-lg bg-surface">
+            <div>
+              <div class="flex items-center justify-between gap-gutter-sm mb-gutter-md">
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Client request</h2>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Original email</span>
+              </div>
+
+              <!-- Client's Vague Message with Dynamic Word Highlights -->
+              <article class="bg-surface-card border border-outline rounded-md p-gutter-lg mb-gutter-md">
+                <p id="client-message" class="font-headline text-headline-md text-on-surface leading-relaxed">
+                  &#34;Design a simple,
+                  <mark id="hl-modern" data-token="modern" class="hl-word bg-accent-butter text-on-surface px-gutter-xs rounded-sm border-b-2 border-primary transition-colors duration-state-change ease-state-change">modern</mark>
+                  <mark id="hl-logo" data-token="logo" class="hl-word bg-surface-card text-on-surface px-gutter-xs rounded-sm transition-colors duration-state-change ease-state-change">logo</mark>
+                  for my cake shop
+                  <mark id="hl-soon" data-token="soon" class="hl-word bg-surface-card text-on-surface px-gutter-xs rounded-sm transition-colors duration-state-change ease-state-change">soon</mark>&#34;
+                </p>
+                <div id="highlight-caption" class="mt-gutter-md pt-gutter-sm border-t border-outline flex items-center gap-gutter-xs text-on-surface-muted">
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">ink_highlighter</span>
+                  <span id="highlight-caption-text" data-design-text-token="label-sm" class="font-label text-label-sm">Highlighting match for: &#34;Modern&#34; (Unclear)</span>
+                </div>
+              </article>
+
+              <!-- Studio Chat / Clarification Thread -->
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="bg-surface-panel border border-outline rounded-md p-gutter-md">
+                  <div class="flex items-center justify-between gap-gutter-sm mb-gutter-xs">
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Studio assistant</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Just now</span>
+                  </div>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted text-pretty">
+                    &#34;Modern&#34; and &#34;soon&#34; leave room for different expectations. Ask Mina for 2–3 logo examples and her target launch date.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Chat Input Box -->
+            <form id="chat-form" class="pt-gutter-md border-t border-outline">
+              <label for="chat-input" class="block mb-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Draft a note or client question</span>
+              </label>
+              <div class="flex flex-col gap-gutter-sm">
+                <textarea id="chat-input" rows="3" placeholder="Ask Mina about her launch date, budget range, or favourite logos..." class="w-full rounded-md border border-outline bg-surface-card p-gutter-md font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-primary"></textarea>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Updates brief points</span>
+                  <button type="submit" class="inline-flex items-center justify-center gap-gutter-xs bg-primary text-on-primary hover:bg-primary-hover rounded-full px-gutter-lg py-gutter-xs transition-colors duration-state-change ease-state-change cursor-pointer">
+                    <span data-design-text-token="label-md" class="font-label text-label-md">Send</span>
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">send</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </section>
+
+          <!-- COLUMN 3: Details Panel -->
+          <section aria-label="Brief details panel" class="lg:col-span-5 p-gutter-lg flex flex-col gap-gutter-lg bg-surface">
+
+            <!-- Completeness Score Ring (20%) + Summary -->
+            <div class="flex items-center gap-gutter-lg p-gutter-md bg-surface-panel border border-outline rounded-md">
+              <div class="relative w-16 h-16 shrink-0 flex items-center justify-center">
+                <svg class="w-16 h-16 -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
+                  <circle cx="32" cy="32" r="26" fill="none" stroke-width="6" class="stroke-outline"></circle>
+                  <circle cx="32" cy="32" r="26" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="163.36" stroke-dashoffset="130.69" class="stroke-primary"></circle>
+                </svg>
+                <span data-design-text-token="label-lg" class="absolute font-label text-label-lg text-on-surface tabular-nums">20%</span>
+              </div>
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Brief completeness</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">1 confirmed, 2 unclear, 2 missing</p>
+              </div>
+            </div>
+
+            <!-- Tabs: Points, Questions, Fit, Brief, Changes -->
+            <div role="tablist" aria-label="Details sections" class="flex items-center gap-gutter-md border-b border-outline">
+              <button type="button" role="tab" aria-selected="true" data-tab="points" class="tab-btn relative pb-gutter-sm text-on-surface cursor-pointer">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Points</span>
+                <span class="tab-underline absolute left-0 right-0 bottom-0 h-0.5 bg-primary rounded-full"></span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-tab="questions" class="tab-btn relative pb-gutter-sm text-on-surface-muted hover:text-on-surface cursor-pointer transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Questions</span>
+                <span class="tab-underline hidden absolute left-0 right-0 bottom-0 h-0.5 bg-primary rounded-full"></span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-tab="fit" class="tab-btn relative pb-gutter-sm text-on-surface-muted hover:text-on-surface cursor-pointer transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Fit</span>
+                <span class="tab-underline hidden absolute left-0 right-0 bottom-0 h-0.5 bg-primary rounded-full"></span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-tab="brief" class="tab-btn relative pb-gutter-sm text-on-surface-muted hover:text-on-surface cursor-pointer transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Brief</span>
+                <span class="tab-underline hidden absolute left-0 right-0 bottom-0 h-0.5 bg-primary rounded-full"></span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-tab="changes" class="tab-btn relative pb-gutter-sm text-on-surface-muted hover:text-on-surface cursor-pointer transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Changes</span>
+                <span class="tab-underline hidden absolute left-0 right-0 bottom-0 h-0.5 bg-primary rounded-full"></span>
+              </button>
+            </div>
+
+            <!-- TAB PANEL: Points -->
+            <div id="panel-points" role="tabpanel" class="flex flex-col gap-gutter-sm">
+
+              <!-- Point 1: Logo = Confirmed (mint) -->
+              <button type="button" data-point="logo" data-point-label="Logo" data-point-status="Confirmed" data-point-accent="mint" class="point-card w-full text-left bg-surface-card border border-outline hover:border-outline-strong rounded-md p-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change ease-state-change cursor-pointer">
+                <div>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Logo</h3>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Primary mark for cake shop</p>
+                </div>
+                <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" class="shrink-0 inline-flex items-center bg-accent-mint text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Confirmed</span>
+                </span>
+              </button>
+
+              <!-- Point 2: "Soon" = Unclear (butter) -->
+              <button type="button" data-point="soon" data-point-label="&#34;Soon&#34;" data-point-status="Unclear" data-point-accent="butter" class="point-card w-full text-left bg-surface-card border border-outline hover:border-outline-strong rounded-md p-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change ease-state-change cursor-pointer">
+                <div>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">&#34;Soon&#34;</h3>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Needs a specific launch date</p>
+                </div>
+                <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" class="shrink-0 inline-flex items-center bg-accent-butter text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Unclear</span>
+                </span>
+              </button>
+
+              <!-- Point 3: "Modern" = Unclear (butter) - Selected by default -->
+              <button type="button" data-point="modern" data-point-label="&#34;Modern&#34;" data-point-status="Unclear" data-point-accent="butter" class="point-card w-full text-left bg-surface-card border-2 border-primary rounded-md p-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change ease-state-change cursor-pointer">
+                <div>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">&#34;Modern&#34;</h3>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Ask for 2–3 style references</p>
+                </div>
+                <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" class="shrink-0 inline-flex items-center bg-accent-butter text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Unclear</span>
+                </span>
+              </button>
+
+              <!-- Point 4: Budget = Missing (peach) -->
+              <button type="button" data-point="budget" data-point-label="Budget" data-point-status="Missing" data-point-accent="peach" class="point-card w-full text-left bg-surface-card border border-outline hover:border-outline-strong rounded-md p-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change ease-state-change cursor-pointer">
+                <div>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Budget</h3>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">No fee range mentioned yet</p>
+                </div>
+                <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" class="shrink-0 inline-flex items-center bg-accent-peach text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Missing</span>
+                </span>
+              </button>
+
+              <!-- Point 5: File formats = Missing (peach) -->
+              <button type="button" data-point="formats" data-point-label="File formats" data-point-status="Missing" data-point-accent="peach" class="point-card w-full text-left bg-surface-card border border-outline hover:border-outline-strong rounded-md p-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change ease-state-change cursor-pointer">
+                <div>
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">File formats</h3>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Print packaging vs. web icons</p>
+                </div>
+                <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" class="shrink-0 inline-flex items-center bg-accent-peach text-on-surface rounded-full px-gutter-md py-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Missing</span>
+                </span>
+              </button>
+
+            </div>
+
+            <!-- TAB PANEL: Questions (Hidden on load) -->
+            <div id="panel-questions" role="tabpanel" hidden class="flex flex-col gap-gutter-sm">
+              <div class="bg-surface-card border border-outline rounded-md p-gutter-md">
+                <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface mb-gutter-xs">Suggested questions for Mina</p>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">1. When do you need the final logo ready for your packaging?</p>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted mt-gutter-xs">2. Can you share two logos you like the feel of?</p>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted mt-gutter-xs">3. What budget range did you have in mind?</p>
+              </div>
+            </div>
+
+            <!-- TAB PANEL: Fit (Hidden on load) -->
+            <div id="panel-fit" role="tabpanel" hidden class="bg-surface-card border border-outline rounded-md p-gutter-md">
+              <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface mb-gutter-xs">Studio fit check</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Deliverable matches your identity package. Confirm timeline and budget before quoting.</p>
+            </div>
+
+            <!-- TAB PANEL: Brief (Hidden on load) -->
+            <div id="panel-brief" role="tabpanel" hidden class="bg-surface-card border border-outline rounded-md p-gutter-md">
+              <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface mb-gutter-xs">Draft brief preview</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Primary logo for Mina&#39;s Bakery. Style direction, target date, and final file list pending client reply.</p>
+            </div>
+
+            <!-- TAB PANEL: Changes (Hidden on load) -->
+            <div id="panel-changes" role="tabpanel" hidden class="bg-surface-card border border-outline rounded-md p-gutter-md">
+              <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface mb-gutter-xs">Revision log</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Initial brief created from Mina&#39;s email.</p>
+            </div>
+
+          </section>
+
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      const pointCards = document.querySelectorAll('.point-card');
+      const hlWords = document.querySelectorAll('.hl-word');
+      const captionText = document.getElementById('highlight-caption-text');
+
+      const accentBg = {
+        mint: 'bg-accent-mint',
+        butter: 'bg-accent-butter',
+        peach: 'bg-accent-peach'
+      };
+
+      function selectPoint(card) {
+        const pointKey = card.dataset.point;
+        const pointLabel = card.dataset.pointLabel;
+        const pointStatus = card.dataset.pointStatus;
+        const pointAccent = card.dataset.pointAccent || 'butter';
+
+        pointCards.forEach(function (c) {
+          c.classList.remove('border-2', 'border-primary');
+          c.classList.add('border', 'border-outline');
+        });
+        card.classList.remove('border', 'border-outline');
+        card.classList.add('border-2', 'border-primary');
+
+        let matched = false;
+        hlWords.forEach(function (w) {
+          w.classList.remove('bg-accent-mint', 'bg-accent-butter', 'bg-accent-peach', 'border-b-2', 'border-primary');
+          w.classList.add('bg-surface-card');
+          if (w.dataset.token === pointKey) {
+            w.classList.remove('bg-surface-card');
+            w.classList.add(accentBg[pointAccent] || 'bg-accent-butter', 'border-b-2', 'border-primary');
+            matched = true;
+          }
+        });
+
+        if (matched) {
+          captionText.textContent = 'Highlighting match for: ' + pointLabel + ' (' + pointStatus + ')';
+        } else {
+          captionText.textContent = pointLabel + ' (' + pointStatus + ') — not mentioned in message yet';
+        }
+      }
+
+      pointCards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          selectPoint(card);
+        });
+      });
+
+      // Tabs switching
+      const tabBtns = document.querySelectorAll('.tab-btn');
+      const panels = {
+        points: document.getElementById('panel-points'),
+        questions: document.getElementById('panel-questions'),
+        fit: document.getElementById('panel-fit'),
+        brief: document.getElementById('panel-brief'),
+        changes: document.getElementById('panel-changes')
+      };
+
+      tabBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          tabBtns.forEach(function (b) {
+            b.setAttribute('aria-selected', 'false');
+            b.classList.remove('text-on-surface');
+            b.classList.add('text-on-surface-muted');
+            const line = b.querySelector('.tab-underline');
+            if (line) line.classList.add('hidden');
+          });
+          btn.setAttribute('aria-selected', 'true');
+          btn.classList.remove('text-on-surface-muted');
+          btn.classList.add('text-on-surface');
+          const activeLine = btn.querySelector('.tab-underline');
+          if (activeLine) activeLine.classList.remove('hidden');
+
+          Object.keys(panels).forEach(function (k) {
+            if (k === target) {
+              panels[k].removeAttribute('hidden');
+            } else {
+              panels[k].setAttribute('hidden', '');
+            }
+          });
+        });
+      });
+
+      // Prevent form reload on chat submit
+      const chatForm = document.getElementById('chat-form');
+      const chatInput = document.getElementById('chat-input');
+      chatForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        chatInput.value = '';
+      });
+    })();
+  </script>
+
+
+</body></html>
