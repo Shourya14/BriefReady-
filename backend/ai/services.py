@@ -323,12 +323,17 @@ def _content_tokens(text: str) -> set[str]:
     return {w for w in words if len(w) > 1 and w not in _STOPWORDS}
 
 
+_SINGLE_SLOT_KEYS = {"deadline", "budget", "revisions"}
+
+
 def _find_matching_ai_point(vp: VerifiedPointData, ai_points: list[Point]) -> tuple[Point | None, bool]:
     """Match an incoming point against existing AI points.
 
     Returns (matched_point, should_flag_new):
     - Exact identity match -> update in place (False)
     - Existing 'missing' point with same checklist_key -> replace missing slot (False)
+    - Single-slot key (deadline, budget, revisions) with non-missing value -> update existing AI point (False)
+    - Confirmed point refining an 'unclear' item with shared token -> update in place (False)
     - Same checklist_key and high token overlap (>= 0.6) -> reworded point, update in place (False)
     - Same checklist_key but distinct item (e.g. 'logo' vs 'menu card') -> keep both, flag new (True)
     """
@@ -347,10 +352,15 @@ def _find_matching_ai_point(vp: VerifiedPointData, ai_points: list[Point]) -> tu
                 if existing.label == PointLabel.MISSING:
                     return existing, False
 
+            if clean_ck in _SINGLE_SLOT_KEYS and same_ck:
+                return same_ck[0], False
+
         vp_tokens = _content_tokens(vp.text)
         for existing in same_ck:
             ex_tokens = _content_tokens(existing.text)
             if vp_tokens and ex_tokens:
+                if vp.label == PointLabel.CONFIRMED and existing.label == PointLabel.UNCLEAR and (vp_tokens & ex_tokens):
+                    return existing, False
                 overlap = len(vp_tokens & ex_tokens) / len(vp_tokens | ex_tokens)
                 if overlap >= 0.6:
                     return existing, False

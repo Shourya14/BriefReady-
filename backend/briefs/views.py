@@ -8,8 +8,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ai.services import calculate_completeness_score
+from changes.services import ChangeApprovalError, apply_approved_change_to_content
+from core.brief_versions import create_brief_version
 from core.models import (
+    ApprovalStatus,
     Brief,
+    Change,
     EditedBy,
     Point,
     PointCategory,
@@ -247,15 +251,25 @@ class BriefListCreateView(APIView):
         )
 
         brief_content = generate_brief_content(project, points, answered_questions)
+        content_dict = brief_content.model_dump()
 
-        latest_version = Brief.objects.filter(project=project).aggregate(max_v=Max("version"))["max_v"] or 0
-        brief = Brief.objects.create(
-            owner=request.user,
-            project=project,
-            version=latest_version + 1,
-            content=brief_content.model_dump(),
-            is_agreed=False,
-            agreed_at=None,
+        approved_changes = list(
+            Change.objects.filter(
+                project=project,
+                approval_status=ApprovalStatus.APPROVED,
+            ).order_by("created_at")
+        )
+        for ch in approved_changes:
+            try:
+                content_dict = apply_approved_change_to_content(content_dict, ch)
+            except ChangeApprovalError:
+                pass
+
+        brief = create_brief_version(
+            request.user,
+            project,
+            content_dict,
+            mark_agreed=False,
         )
         return Response(_serialize_brief(brief), status=status.HTTP_201_CREATED)
 
