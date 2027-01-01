@@ -51,6 +51,7 @@ class ChangeUpdateSerializer(serializers.ModelSerializer):
 
 class ChangeApproveSerializer(serializers.Serializer):
     updated_content = serializers.DictField(required=False)
+    target_field = serializers.CharField(required=False, allow_blank=True, max_length=64)
 
 
 class ProjectTaskSerializer(serializers.ModelSerializer):

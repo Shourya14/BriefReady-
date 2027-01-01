@@ -182,6 +182,7 @@ class ChangeApproveView(APIView):
         serializer = ChangeApproveSerializer(data=request.data or {})
         serializer.is_valid(raise_exception=True)
         updated_content = serializer.validated_data.get("updated_content")
+        target_field = (serializer.validated_data.get("target_field") or "").strip().lower()
 
         with transaction.atomic():
             # Lock the project row first so concurrent approvals number versions safely.
@@ -211,11 +212,16 @@ class ChangeApproveView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+            effective_updated_content = updated_content
+            if target_field and effective_updated_content is None:
+                effective_updated_content = dict(latest_agreed.content or {})
+                effective_updated_content[target_field] = locked_change.summary
+
             try:
                 new_content = apply_approved_change_to_content(
                     latest_agreed.content,
                     locked_change,
-                    updated_content=updated_content,
+                    updated_content=effective_updated_content,
                 )
             except ChangeApprovalError as exc:
                 return Response(
