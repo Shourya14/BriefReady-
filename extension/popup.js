@@ -1,108 +1,74 @@
-const apiUrlEl = document.getElementById("apiUrl");
-const tokenEl = document.getElementById("token");
-const projectSelectEl = document.getElementById("projectSelect");
-const sourceTitleEl = document.getElementById("sourceTitle");
-const selectedTextEl = document.getElementById("selectedText");
-const loadProjectsBtn = document.getElementById("loadProjectsBtn");
-const sendBtn = document.getElementById("sendBtn");
+const APP_URL = "https://briefready-eosin-xi.vercel.app/";
+
+const messageEl = document.getElementById("message");
 const statusEl = document.getElementById("status");
+const grabBtn = document.getElementById("grab-btn");
+const clearBtn = document.getElementById("clear-btn");
+const openBtn = document.getElementById("open-btn");
+const featureBtns = Array.from(document.querySelectorAll(".feature-btn"));
 
-function setStatus(message, isError = false) {
-  statusEl.textContent = message;
-  statusEl.className = isError ? "err" : "ok";
-}
+let selectedAction = "analyse_request";
 
-// Restore saved settings and any pending highlighted text
-chrome.storage.local.get(
-  ["apiUrl", "token", "pendingSelection"],
-  (res) => {
-    if (res.apiUrl) apiUrlEl.value = res.apiUrl;
-    if (res.token) tokenEl.value = res.token;
-    if (res.pendingSelection) {
-      selectedTextEl.value = res.pendingSelection.text || "";
-      sourceTitleEl.value = res.pendingSelection.pageTitle
-        ? `Extension: ${res.pendingSelection.pageTitle}`
-        : "Browser extension";
-    }
+chrome.storage.local.get(["capturedText", "selectedAction"], (data) => {
+  if (data.capturedText) {
+    messageEl.value = data.capturedText;
   }
-);
-
-function saveConfig() {
-  chrome.storage.local.set({
-    apiUrl: apiUrlEl.value.trim().replace(/\/+$/, ""),
-    token: tokenEl.value.trim(),
-  });
-}
-
-loadProjectsBtn.addEventListener("click", async () => {
-  saveConfig();
-  const baseUrl = apiUrlEl.value.trim().replace(/\/+$/, "");
-  const token = tokenEl.value.trim();
-  if (!token) {
-    setStatus("Paste your Supabase access token first.", true);
-    return;
-  }
-
-  try {
-    const res = await fetch(`${baseUrl}/projects/`, {
-      headers: { Authorization: `Bearer ${token}` },
+  if (data.selectedAction) {
+    selectedAction = data.selectedAction;
+    featureBtns.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.action === selectedAction);
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const projects = await res.json();
-    if (!Array.isArray(projects) || projects.length === 0) {
-      setStatus("No projects found for your account.", true);
-      return;
-    }
-    projectSelectEl.innerHTML = "";
-    projects.forEach((p) => {
-      const opt = document.createElement("option");
-      opt.value = p.id;
-      opt.textContent = p.client_name ? `${p.name} (${p.client_name})` : p.name;
-      projectSelectEl.appendChild(opt);
-    });
-    setStatus(`Loaded ${projects.length} project(s).`);
-  } catch (err) {
-    setStatus(`Could not load projects: ${err.message}`, true);
   }
 });
 
-sendBtn.addEventListener("click", async () => {
-  saveConfig();
-  const baseUrl = apiUrlEl.value.trim().replace(/\/+$/, "");
-  const token = tokenEl.value.trim();
-  const projectId = projectSelectEl.value;
-  const rawText = selectedTextEl.value.trim();
-  const title = sourceTitleEl.value.trim() || "Browser extension";
+featureBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    selectedAction = btn.dataset.action;
+    featureBtns.forEach((b) => b.classList.toggle("active", b === btn));
+    chrome.storage.local.set({ selectedAction });
+  });
+});
 
-  if (!rawText) {
-    setStatus("No text selected or entered.", true);
-    return;
-  }
-  if (!token) {
-    setStatus("Paste your Supabase access token first.", true);
-    return;
-  }
-
+grabBtn.addEventListener("click", async () => {
   try {
-    const res = await fetch(`${baseUrl}/projects/${projectId}/sources/`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        source_type: "extension",
-        title,
-        raw_text: rawText,
-      }),
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return;
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => window.getSelection()?.toString() || ""
     });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.detail || `HTTP ${res.status}`);
+    const text = (results?.[0]?.result || "").trim();
+    if (text) {
+      messageEl.value = text;
+      chrome.storage.local.set({ capturedText: text });
+      statusEl.textContent = "Grabbed selected text from this tab.";
+    } else {
+      statusEl.textContent = "No text selected on the page.";
     }
-    chrome.storage.local.remove("pendingSelection");
-    setStatus("Sent to BriefReady!");
-  } catch (err) {
-    setStatus(`Failed to send: ${err.message}`, true);
+  } catch {
+    statusEl.textContent = "Could not read selection from this tab.";
   }
+});
+
+clearBtn.addEventListener("click", () => {
+  messageEl.value = "";
+  chrome.storage.local.remove(["capturedText"]);
+  statusEl.textContent = "Cleared.";
+});
+
+openBtn.addEventListener("click", async () => {
+  const text = messageEl.value.trim();
+  if (!text) {
+    statusEl.textContent = "Paste or grab a client message first.";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Fallback if clipboard API is unavailable
+  }
+  chrome.storage.local.set({ capturedText: text, selectedAction });
+  const targetUrl = `${APP_URL}?action=${encodeURIComponent(selectedAction)}`;
+  chrome.tabs.create({ url: targetUrl });
+  statusEl.textContent = "Copied message and opened BriefReady.";
 });

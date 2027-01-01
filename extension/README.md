@@ -1,10 +1,20 @@
-# BriefReady Browser Extension (Owner: Shourya)
+# BriefReady Browser Extension (Manifest V3)
 
-A lightweight Manifest V3 Chrome/Edge extension that captures **only** the text you highlight on a chat or email page and sends it to a BriefReady project (`POST /api/v1/projects/{project_id}/sources/` with `source_type: "extension"`).
+Capture client messages from Gmail, WhatsApp Web, Slack, or any webpage and jump straight into any of the 6 BriefReady features.
 
-## How to Load Locally
-
+## How to Load in Chrome / Edge
 1. Open `chrome://extensions` (or `edge://extensions`).
-2. Enable **Developer mode**.
+2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and select this `extension/` folder.
-4. Highlight any client message on a web page, right-click → **Send to BriefReady**, and click **Send to Project** in the popup.
+
+## Features
+- Right-click any highlighted text → **Send selection to BriefReady**.
+- Click the extension icon → **Grab selected text** or paste a chat/email message.
+- Pick any of the 6 BriefReady features:
+  1. Analyse request
+  2. Ask the client
+  3. Project fit report
+  4. Create brief
+  5. Check for changes
+  6. Status update
+- Click **Copy & Open in BriefReady** to copy the message and open the web app.

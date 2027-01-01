@@ -55,11 +55,11 @@ _NUMBER_WORDS = {
 
 _MONEY_SPAN_PATTERNS = [
     re.compile(
-        r"(?:₹|rs\.?|inr|usd|\$|eur|€|gbp|£)\s*[\d,]+(?:\.\d+)?\s*(?:k|lakhs?|lacs?)?\b",
+        r"(?:₹|rs\.?|inr|usd|\$|eur|€|gbp|£)\s*[\d,]+(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?))?\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b[\d,]+(?:\.\d+)?\s*(?:k|lakhs?|lacs?)?\s*(?:inr|rs\.?|usd|eur|gbp)\b",
+        r"\b[\d,]+(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?))?\s*(?:inr|rs\.?|usd|eur|gbp)\b",
         re.IGNORECASE,
     ),
 ]

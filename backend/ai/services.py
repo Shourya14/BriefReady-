@@ -306,11 +306,59 @@ def call_gemini_analysis(raw_text: str, project_type: str) -> AnalysisResult:
 
 
 def _point_identity_key(category: str, checklist_key: str, text: str, quote: str = "") -> tuple[str, str]:
-    """Return a stable matching key for updating AI points on re-run."""
+    """Return a matching key that distinguishes separate items in the same category."""
     norm_text = " ".join((text or "").lower().split())
-    if checklist_key:
-        return ("checklist", f"{checklist_key}:{norm_text or quote.lower().strip()}")
+    clean_key = (checklist_key or "").strip().lower()
+    if clean_key:
+        return ("checklist", f"{clean_key}:{norm_text or (quote or '').lower().strip()}")
     return ("text", f"{category}:{norm_text}")
+
+
+_STOPWORDS = {"the", "a", "an", "for", "and", "or", "of", "to", "in", "on", "is", "are", "with", "be", "client", "project", "needs", "need"}
+
+
+def _content_tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    return {w for w in words if len(w) > 1 and w not in _STOPWORDS}
+
+
+def _find_matching_ai_point(vp: VerifiedPointData, ai_points: list[Point]) -> tuple[Point | None, bool]:
+    """Match an incoming point against existing AI points.
+
+    Returns (matched_point, should_flag_new):
+    - Exact identity match -> update in place (False)
+    - Existing 'missing' point with same checklist_key -> replace missing slot (False)
+    - Same checklist_key and high token overlap (>= 0.6) -> reworded point, update in place (False)
+    - Same checklist_key but distinct item (e.g. 'logo' vs 'menu card') -> keep both, flag new (True)
+    """
+    vp_key = _point_identity_key(vp.category, vp.checklist_key, vp.text, vp.quote)
+    clean_ck = (vp.checklist_key or "").strip().lower()
+
+    for existing in ai_points:
+        if _point_identity_key(existing.category, existing.checklist_key, existing.text, existing.quote) == vp_key:
+            return existing, False
+
+    if clean_ck:
+        same_ck = [p for p in ai_points if (p.checklist_key or "").strip().lower() == clean_ck]
+        # Replace a 'Missing' placeholder when a concrete answer arrives.
+        if vp.label != PointLabel.MISSING:
+            for existing in same_ck:
+                if existing.label == PointLabel.MISSING:
+                    return existing, False
+
+        vp_tokens = _content_tokens(vp.text)
+        for existing in same_ck:
+            ex_tokens = _content_tokens(existing.text)
+            if vp_tokens and ex_tokens:
+                overlap = len(vp_tokens & ex_tokens) / len(vp_tokens | ex_tokens)
+                if overlap >= 0.6:
+                    return existing, False
+
+        if same_ck:
+            # Distinct item in the same category — keep both and flag for review.
+            return None, True
+
+    return None, False
 
 
 def analyze_and_save_project(
@@ -338,21 +386,15 @@ def analyze_and_save_project(
             for p in existing_points
             if p.edited_by == EditedBy.USER and p.checklist_key
         }
-        ai_points_by_key = {
-            _point_identity_key(p.category, p.checklist_key, p.text): p
-            for p in existing_points
-            if p.edited_by == EditedBy.AI
-        }
+        ai_points = [p for p in existing_points if p.edited_by == EditedBy.AI]
 
-        seen_keys: set[tuple[str, str]] = set()
         for vp in verified_points:
             key = _point_identity_key(vp.category, vp.checklist_key, vp.text, vp.quote)
-            seen_keys.add(key)
             if key in user_edited_keys or (vp.checklist_key and vp.checklist_key in user_edited_checklist_keys):
                 # Never add an AI duplicate of a user-edited point.
                 continue
 
-            existing_ai = ai_points_by_key.get(key)
+            existing_ai, should_flag_new = _find_matching_ai_point(vp, ai_points)
             if existing_ai is not None:
                 existing_ai.category = vp.category or PointCategory.OTHER
                 existing_ai.label = vp.label
@@ -376,7 +418,7 @@ def analyze_and_save_project(
                     ]
                 )
             else:
-                Point.objects.create(
+                created = Point.objects.create(
                     owner=user,
                     project=project,
                     source=source,
@@ -385,10 +427,11 @@ def analyze_and_save_project(
                     text=vp.text,
                     quote=vp.quote,
                     quote_verified=vp.quote_verified,
-                    flagged=vp.flagged,
+                    flagged=(vp.flagged or should_flag_new),
                     edited_by=EditedBy.AI,
                     checklist_key=vp.checklist_key,
                 )
+                ai_points.append(created)
 
         # Keep unrelated existing AI points and their original sources when analysing a follow-up message.
         # Only update matching points above; never wipe earlier points missing from the latest run.
