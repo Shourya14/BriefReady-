@@ -396,11 +396,11 @@ export default function FitPane({
           </div>
 
           {/* Separate Completeness score callout */}
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
-            <span className="text-slate-600">
+          <div className="flex items-center justify-between rounded-xl border border-[#E3DDD3] bg-white px-3 py-2 text-xs">
+            <span className="text-[#525666]">
               Completeness score (kept separate from fit)
             </span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-900">
+            <span className="rounded-full bg-[#DFF2EA] px-2.5 py-0.5 font-semibold text-[#1C1E26]">
               {activeFit.completeness_score}%
             </span>
           </div>

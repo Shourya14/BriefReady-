@@ -700,7 +700,7 @@ export default function AppShell() {
           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-slate-200 hover:bg-slate-800"
         >
           <User className="h-4 w-4" />
-          Profile (sample)
+          {isSignedIn ? "Profile" : "Profile (sample)"}
         </button>
 
         {authError && (
