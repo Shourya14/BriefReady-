@@ -210,6 +210,14 @@ def _find_spans(patterns: list[re.Pattern[str]], text: str) -> list[str]:
     return [s for _, _, s in spans]
 
 
+def _format_money_amount(amount: Decimal) -> str:
+    """Format a Decimal without stripping significant trailing integer zeros."""
+    text = format(amount, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text
+
+
 def _run_python_promise_checks(draft_reply: str, context: dict[str, Any]) -> list[PromiseFlag]:
     """Deterministically flag money, date, and revision promises that are unconfirmed or conflicting."""
     flags: list[PromiseFlag] = []
@@ -239,7 +247,8 @@ def _run_python_promise_checks(draft_reply: str, context: dict[str, Any]) -> lis
         elif draft_amount != agreed_amount or (
             draft_currency and agreed_currency and draft_currency != agreed_currency
         ):
-            agreed_display = f"{agreed_currency} {agreed_amount:f}".rstrip("0").rstrip(".") if agreed_currency else str(agreed_amount)
+            amount_str = _format_money_amount(agreed_amount)
+            agreed_display = f"{agreed_currency} {amount_str}" if agreed_currency else amount_str
             flags.append(
                 PromiseFlag(
                     phrase=span,

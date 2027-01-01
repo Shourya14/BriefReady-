@@ -80,7 +80,7 @@ export default function ChangesPane({ projectId }: ChangesPaneProps) {
     try {
       const updated =
         decision === "approved"
-          ? await apiFetch<ChangeRecord>(
+          ? await apiFetch<ChangeRecord | { change?: ChangeRecord }>(
               `/projects/${encodeURIComponent(projectId)}/changes/${encodeURIComponent(changeId)}/approve/`,
               { method: "POST" }
             )
@@ -91,7 +91,17 @@ export default function ChangesPane({ projectId }: ChangesPaneProps) {
                 body: JSON.stringify({ approval_status: "rejected" }),
               }
             );
-      setChanges((prev) => prev.map((c) => (c.id === changeId ? updated : c)));
+      const nextChange =
+        updated && typeof updated === "object" && "id" in updated
+          ? (updated as ChangeRecord)
+          : updated && typeof updated === "object" && "change" in updated && updated.change
+            ? updated.change
+            : null;
+      if (nextChange) {
+        setChanges((prev) => prev.map((c) => (c.id === changeId ? { ...c, ...nextChange } : c)));
+      } else {
+        await loadChanges();
+      }
       window.dispatchEvent(
         new CustomEvent("briefready:project-updated", { detail: { projectId } })
       );

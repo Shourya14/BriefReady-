@@ -429,7 +429,10 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
               <div className="mt-2 space-y-2">
                 <textarea
                   value={promiseDraft}
-                  onChange={(e) => setPromiseDraft(e.target.value)}
+                  onChange={(e) => {
+                    setPromiseDraft(e.target.value);
+                    if (promiseResult) setPromiseResult(null);
+                  }}
                   placeholder="Paste your draft reply to check for risky promises..."
                   rows={2}
                   className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800"
@@ -439,6 +442,8 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
                   disabled={checkingPromise || !promiseDraft.trim()}
                   onClick={async () => {
                     setCheckingPromise(true);
+                    setError(null);
+                    setPromiseResult(null);
                     try {
                       const res = await apiFetch<{
                         safe?: boolean;
@@ -451,6 +456,7 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
                       );
                       setPromiseResult(res);
                     } catch (err) {
+                      setPromiseResult(null);
                       setError(err instanceof Error ? err.message : "Promise check failed.");
                     } finally {
                       setCheckingPromise(false);
@@ -461,8 +467,14 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
                   {checkingPromise ? "Checking..." : "Check Promises"}
                 </button>
                 {promiseResult && (
-                  <div className="rounded-lg border border-[#E3DDD3] bg-[#FEF4D8] p-2.5 text-xs text-[#1C1E26]">
-                    {promiseResult.flags?.length ? (
+                  <div
+                    className={`rounded-lg border p-2.5 text-xs ${
+                      Array.isArray(promiseResult.flags) && promiseResult.flags.length === 0
+                        ? "border-emerald-200 bg-[#DFF2EA] text-[#1C1E26]"
+                        : "border-[#E3DDD3] bg-[#FEF4D8] text-[#1C1E26]"
+                    }`}
+                  >
+                    {Array.isArray(promiseResult.flags) && promiseResult.flags.length > 0 ? (
                       <ul className="list-disc space-y-1 pl-4">
                         {promiseResult.flags.map((f, i) => (
                           <li key={i}>
@@ -470,14 +482,10 @@ export default function BriefPane({ projectId }: BriefPaneProps) {
                           </li>
                         ))}
                       </ul>
-                    ) : (promiseResult.flagged_promises?.length || promiseResult.warnings?.length) ? (
-                      <ul className="list-disc space-y-1 pl-4">
-                        {(promiseResult.flagged_promises ?? promiseResult.warnings ?? []).map((w, i) => (
-                          <li key={i}>{w}</li>
-                        ))}
-                      </ul>
-                    ) : (
+                    ) : Array.isArray(promiseResult.flags) && promiseResult.flags.length === 0 ? (
                       <p className="text-[#1C1E26]">No risky promises detected against the brief.</p>
+                    ) : (
+                      <p className="text-[#1C1E26]">Unable to verify promises — please try again.</p>
                     )}
                   </div>
                 )}

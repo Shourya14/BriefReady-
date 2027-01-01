@@ -187,8 +187,24 @@ export default function ProjectsDeskView({
               <div className="mt-8 rounded-2xl border border-dashed border-[#C9C0B2] bg-[#F5F1EA]/60 p-10 text-center">
                 <p className="font-display text-2xl text-[#1C1E26]">No projects found</p>
                 <p className="mt-1 text-xs text-[#525666]">
-                  Try a different search or create a new project.
+                  Try a different search, create a new project, or explore a pre-filled example.
                 </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDeskPreview({
+                      id: "example-cake-shop",
+                      name: "Cake shop logo (Example)",
+                      client_name: "Mina's Bakery",
+                      project_type: "graphic_design",
+                      completeness_score: 20,
+                      status: "draft",
+                    })
+                  }
+                  className="mt-4 inline-flex items-center justify-center rounded-full border border-[#C24926] bg-white px-4 py-2 text-xs font-semibold text-[#C24926] transition-colors hover:bg-[#FDE8DF]"
+                >
+                  Try an example
+                </button>
               </div>
             ) : (
               <div className="mt-8 grid items-center gap-8 lg:grid-cols-[1.45fr_1fr]">

@@ -390,10 +390,8 @@ def analyze_and_save_project(
                     checklist_key=vp.checklist_key,
                 )
 
-        # Retire AI points that the new run no longer returns (keep user-edited points).
-        stale_ids = [p.id for k, p in ai_points_by_key.items() if k not in seen_keys]
-        if stale_ids:
-            Point.objects.filter(id__in=stale_ids, edited_by=EditedBy.AI).delete()
+        # Keep unrelated existing AI points and their original sources when analysing a follow-up message.
+        # Only update matching points above; never wipe earlier points missing from the latest run.
 
         all_points = list(Point.objects.filter(project=project).order_by("created_at"))
         score = calculate_completeness_score(all_points, project_type)

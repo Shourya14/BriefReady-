@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Paperclip, Send, X } from "lucide-react";
+import { Loader2, Mic, Paperclip, Send, Volume2, VolumeX, X } from "lucide-react";
 import ProjectSuggestionBox from "@/workspace/ProjectSuggestionBox";
 import { apiFetch } from "@/lib/api";
 import { ACTION_MENU, PROJECT_TYPES, SAMPLE_MESSAGES } from "@/lib/sampleData";
@@ -81,7 +81,19 @@ export default function ChatPanel({
   );
   const [isSending, setIsSending] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
   const [uploadState, setUploadState] = useState<UploadState>({ status: "idle" });
+
+  function speakText(text: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(clean);
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+    window.speechSynthesis.speak(utterance);
+  }
   const [showSuggestion, setShowSuggestion] = useState(true);
   const nextId = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
@@ -350,6 +362,7 @@ export default function ChatPanel({
       setMessages((current) =>
         current.map((m) => (m.id === progressId ? { ...m, content: replyText } : m))
       );
+      if (voiceOutputEnabled) speakText(replyText);
       if (window.innerWidth >= 1024) onActionSelect(targetTab);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Request failed.";
@@ -400,13 +413,24 @@ export default function ChatPanel({
                 ) : (
                   <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                 )}
-                <p
-                  className={`mt-1 text-[11px] ${
+                <div
+                  className={`mt-1 flex items-center justify-between gap-2 text-[11px] ${
                     msg.role === "user" ? "text-slate-300" : "text-slate-400"
                   }`}
                 >
-                  {msg.timestamp}
-                </p>
+                  <span>{msg.timestamp}</span>
+                  {msg.role === "assistant" && !(isSending && msg.id.endsWith("-progress")) && (
+                    <button
+                      type="button"
+                      onClick={() => speakText(msg.content)}
+                      title="Read aloud"
+                      aria-label="Read reply aloud"
+                      className="rounded p-0.5 hover:bg-[#F5F1EA] hover:text-[#1C1E26]"
+                    >
+                      <Volume2 className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -546,6 +570,26 @@ export default function ChatPanel({
               placeholder="Paste a client message or ask a question..."
               className="max-h-32 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
             />
+
+            <button
+              type="button"
+              title={voiceOutputEnabled ? "Mute voice replies" : "Enable voice replies"}
+              aria-label={voiceOutputEnabled ? "Mute voice replies" : "Enable voice replies"}
+              aria-pressed={voiceOutputEnabled}
+              onClick={() => {
+                setVoiceOutputEnabled((v) => {
+                  if (v && typeof window !== "undefined" && "speechSynthesis" in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                  return !v;
+                });
+              }}
+              className={`rounded-lg p-2 hover:bg-slate-100 hover:text-slate-800 ${
+                voiceOutputEnabled ? "text-[#C24926]" : "text-slate-400"
+              }`}
+            >
+              {voiceOutputEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
 
             <button
               type="button"
