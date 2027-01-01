@@ -91,6 +91,7 @@ export default function ChatPanel({
       setMessages([]);
       return;
     }
+    setMessages([]);
     let cancelled = false;
     apiFetch<Array<{ id: string; role: "user" | "assistant"; content: string; created_at?: string }>>(
       `/chats/${encodeURIComponent(activeChatId)}/messages/`

@@ -425,7 +425,7 @@ export default function AppShell() {
           />
         );
       case "questions":
-        return <QuestionsPane projectId={panelProjectId} />;
+        return <QuestionsPane key={panelKey} projectId={panelProjectId} />;
       case "fit":
         return (
           <FitPane
@@ -435,11 +435,11 @@ export default function AppShell() {
           />
         );
       case "brief":
-        return <BriefPane projectId={panelProjectId} />;
+        return <BriefPane key={panelKey} projectId={panelProjectId} />;
       case "changes":
-        return <ChangesPane projectId={panelProjectId} />;
+        return <ChangesPane key={panelKey} projectId={panelProjectId} />;
       case "status":
-        return <StatusPane projectId={panelProjectId} />;
+        return <StatusPane key={panelKey} projectId={panelProjectId} />;
     }
   }
 

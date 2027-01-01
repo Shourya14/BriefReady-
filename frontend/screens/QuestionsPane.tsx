@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Download, Loader2, Pencil, Sparkles } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
-import { SAMPLE_QUESTIONS } from "@/lib/sampleData";
+import { SAMPLE_QUESTIONS_BY_PROJECT } from "@/lib/sampleData";
 import { useWorkspace } from "@/lib/workspaceContext";
 import type { QuestionItem } from "@/lib/types";
 
@@ -22,7 +22,7 @@ const PRIORITY_COLORS: Record<string, string> = {
 export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
   const { isSignedIn } = useWorkspace();
   const [questions, setQuestions] = useState<QuestionItem[]>(() =>
-    isSignedIn ? [] : SAMPLE_QUESTIONS
+    isSignedIn ? [] : (projectId ? SAMPLE_QUESTIONS_BY_PROJECT[projectId] ?? [] : [])
   );
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -35,7 +35,7 @@ export default function QuestionsPane({ projectId }: QuestionsPaneProps) {
 
   const loadQuestions = useCallback(async () => {
     if (!isSignedIn) {
-      setQuestions(SAMPLE_QUESTIONS);
+      setQuestions(projectId ? SAMPLE_QUESTIONS_BY_PROJECT[projectId] ?? [] : []);
       return;
     }
     if (!projectId) {

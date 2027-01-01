@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Loader2, Sparkles, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { SAMPLE_CHANGES } from "@/lib/sampleData";
+import { SAMPLE_CHANGES_BY_PROJECT } from "@/lib/sampleData";
 import { useWorkspace } from "@/lib/workspaceContext";
 import type { ChangeItem } from "@/lib/types";
 
@@ -22,7 +22,9 @@ type ChangeRecord = ChangeItem & {
 export default function ChangesPane({ projectId }: ChangesPaneProps) {
   const { isSignedIn } = useWorkspace();
   const [changes, setChanges] = useState<ChangeRecord[]>(() =>
-    isSignedIn ? [] : (SAMPLE_CHANGES as ChangeRecord[])
+    isSignedIn
+      ? []
+      : ((projectId ? SAMPLE_CHANGES_BY_PROJECT[projectId] ?? [] : []) as ChangeRecord[])
   );
   const [messageText, setMessageText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,7 +33,7 @@ export default function ChangesPane({ projectId }: ChangesPaneProps) {
 
   const loadChanges = useCallback(async () => {
     if (!isSignedIn) {
-      setChanges(SAMPLE_CHANGES);
+      setChanges(projectId ? SAMPLE_CHANGES_BY_PROJECT[projectId] ?? [] : []);
       return;
     }
     if (!projectId) {

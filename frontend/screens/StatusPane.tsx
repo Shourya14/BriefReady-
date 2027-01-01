@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Loader2, Sparkles } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { SAMPLE_STATUS_TASKS_BY_PROJECT } from "@/lib/sampleData";
 import { useWorkspace } from "@/lib/workspaceContext";
 
 interface StatusPaneProps {
@@ -17,7 +18,9 @@ interface StatusItem {
 
 export default function StatusPane({ projectId }: StatusPaneProps) {
   const { isSignedIn } = useWorkspace();
-  const [items, setItems] = useState<StatusItem[]>([]);
+  const [items, setItems] = useState<StatusItem[]>(() =>
+    isSignedIn ? [] : (projectId ? SAMPLE_STATUS_TASKS_BY_PROJECT[projectId] ?? [] : [])
+  );
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const [drafting, setDrafting] = useState(false);
@@ -25,7 +28,11 @@ export default function StatusPane({ projectId }: StatusPaneProps) {
   const [error, setError] = useState<string | null>(null);
 
   const loadStatus = useCallback(async () => {
-    if (!isSignedIn || !projectId) {
+    if (!isSignedIn) {
+      setItems(projectId ? SAMPLE_STATUS_TASKS_BY_PROJECT[projectId] ?? [] : []);
+      return;
+    }
+    if (!projectId) {
       setItems([]);
       return;
     }
