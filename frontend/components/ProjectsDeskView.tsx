@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { FilePlus2, LogIn, Plus } from "lucide-react";
+import { FilePlus2, HelpCircle, LogIn, Plus } from "lucide-react";
 import type { TabKey } from "@/lib/types";
+import FeatureTutorialModal from "./FeatureTutorialModal";
 import {
   LiquidHeartButton,
   MagneticButton,
@@ -56,6 +57,7 @@ export default function ProjectsDeskView({
   const [deskPreview, setDeskPreview] = useState<DeskProjectItem | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   const q = search.trim().toLowerCase();
   const filtered = projects.filter(
@@ -102,6 +104,14 @@ export default function ProjectsDeskView({
 
           <div className="flex flex-1 items-center justify-end gap-3">
             <SearchExpand value={search} onChange={setSearch} />
+            <button
+              type="button"
+              onClick={() => setShowGuide(true)}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#E3DDD3] bg-white px-3.5 text-xs font-semibold text-[#1C1E26] transition-colors hover:bg-[#F5F1EA]"
+            >
+              <HelpCircle className="h-3.5 w-3.5 text-[#C24926]" />
+              Guide
+            </button>
             {!isSignedIn && (
               <Link
                 href="/login"
@@ -338,6 +348,7 @@ export default function ProjectsDeskView({
           </div>
         </div>
       </main>
+      <FeatureTutorialModal open={showGuide} onClose={() => setShowGuide(false)} />
     </div>
   );
 }
