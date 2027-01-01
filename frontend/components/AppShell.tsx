@@ -761,13 +761,13 @@ export default function AppShell() {
         </button>
       </div>
 
-      <div className="flex gap-1 overflow-x-auto border-b border-outline px-2 py-2">
+      <div className="flex flex-wrap gap-1 border-b border-outline px-2 py-2">
         {RIGHT_PANEL_TABS.map((tab) => (
           <button
             key={tab.key}
             type="button"
             onClick={() => setActiveTab(tab.key)}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+            className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
               activeTab === tab.key
                 ? "bg-frame-navy text-on-frame-navy"
                 : "text-on-surface-muted hover:bg-surface-panel hover:text-on-surface"

@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Paperclip, Send, X } from "lucide-react";
 import ProjectSuggestionBox from "@/workspace/ProjectSuggestionBox";
 import { apiFetch } from "@/lib/api";
-import { ACTION_MENU, PROJECT_TYPES, SAMPLE_MESSAGES } from "@/lib/sampleData";
+import {
+  ACTION_MENU,
+  PROJECT_TYPES,
+  SAMPLE_MESSAGES,
+  SAMPLE_MESSAGES_BY_PROJECT,
+} from "@/lib/sampleData";
 import { useWorkspace } from "@/lib/workspaceContext";
 import type { ActionKey, ChatMessage, ProjectType, TabKey } from "@/lib/types";
 
@@ -53,7 +58,9 @@ export default function ChatPanel({
   const [action, setAction] = useState<ActionKey>("analyse_request");
 
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    isSignedIn ? [] : SAMPLE_MESSAGES
+    isSignedIn
+      ? []
+      : SAMPLE_MESSAGES_BY_PROJECT[projectId ?? ""] ?? SAMPLE_MESSAGES
   );
   const [isSending, setIsSending] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -75,7 +82,9 @@ export default function ChatPanel({
 
   useEffect(() => {
     if (!isSignedIn) {
-      setMessages(SAMPLE_MESSAGES);
+      setMessages(
+        SAMPLE_MESSAGES_BY_PROJECT[projectId ?? ""] ?? SAMPLE_MESSAGES
+      );
       return;
     }
     if (!activeChatId) {
@@ -108,7 +117,7 @@ export default function ChatPanel({
     return () => {
       cancelled = true;
     };
-  }, [activeChatId, isSignedIn]);
+  }, [activeChatId, isSignedIn, projectId]);
 
   useEffect(() => {
     // Keep the newest message in view, but do not scroll on first load.

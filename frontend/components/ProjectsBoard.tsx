@@ -238,7 +238,7 @@ export default function ProjectsBoard({
                 </p>
                 <p className="mt-1 hidden text-sm text-on-surface-muted lg:block">
                   Drag a project card to the desk on the right, or click any card
-                  to open its brief.
+                  to open it.
                 </p>
               </div>
 
@@ -340,11 +340,20 @@ export default function ProjectsBoard({
                   {useFannedDesktop ? (
                     <div className="relative mx-auto flex min-h-[360px] w-full max-w-[560px] items-center justify-center py-4">
                       {projects.map((project, index) => {
-                        const fanClasses = [
-                          "left-0 top-10 z-10 origin-bottom-left -rotate-6",
-                          "left-1/2 top-4 z-20 -translate-x-1/2 origin-bottom -rotate-1",
-                          "right-0 top-12 z-30 origin-bottom-right rotate-6",
-                        ][index] ?? "";
+                        const fanClassesByCount: Record<number, string[]> = {
+                          1: ["left-1/2 top-6 z-20 -translate-x-1/2 origin-bottom rotate-0"],
+                          2: [
+                            "left-1/2 top-8 z-10 -translate-x-[88%] origin-bottom-left -rotate-4",
+                            "left-1/2 top-4 z-20 -translate-x-[12%] origin-bottom-right rotate-3",
+                          ],
+                          3: [
+                            "left-1/2 top-10 z-10 -translate-x-[112%] origin-bottom-left -rotate-6",
+                            "left-1/2 top-4 z-20 -translate-x-1/2 origin-bottom -rotate-1",
+                            "left-1/2 top-12 z-30 translate-x-[12%] origin-bottom-right rotate-6",
+                          ],
+                        };
+                        const fanClasses =
+                          fanClassesByCount[projects.length]?.[index] ?? "";
 
                         return (
                           <article
@@ -431,7 +440,7 @@ export default function ProjectsBoard({
                     </h2>
                     <p className="mt-2 max-w-xs text-xs leading-relaxed text-on-surface-muted">
                       Drag any notebook card from the left, or click a card
-                      directly to inspect its brief.
+                      directly to open it.
                     </p>
                   </div>
                 </div>

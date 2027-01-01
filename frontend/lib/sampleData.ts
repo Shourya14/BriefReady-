@@ -82,6 +82,26 @@ export const SAMPLE_MESSAGES: ChatMessage[] = [
   },
 ];
 
+export const SAMPLE_MESSAGES_BY_PROJECT: Record<string, ChatMessage[]> = {
+  "proj-001": SAMPLE_MESSAGES,
+  "proj-002": [
+    {
+      id: "msg-101",
+      role: "user",
+      content:
+        "Build a 5-page website for Sweet Crumb bakery with an online cake order form, mobile-friendly design, ready before 25 January, budget ₹18,000.",
+      timestamp: "10:15 AM",
+    },
+    {
+      id: "msg-102",
+      role: "assistant",
+      content:
+        "Sample reply: I checked this message against the Software checklist. 3 points are Confirmed, 2 are Unclear, and 1 is Missing. Open the Points tab to review each quote.",
+      timestamp: "10:15 AM",
+    },
+  ],
+};
+
 export const SAMPLE_POINTS: PointItem[] = [
   {
     id: "pt-001",
